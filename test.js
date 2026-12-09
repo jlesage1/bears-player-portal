@@ -134,7 +134,10 @@ const planIdentity = (playerId) => {
   r = await login('jason', pw.jason);
   check('coach login works', r.status === 302 && r.location === '/', `status ${r.status}`);
   r = await req('/dashboard');
-  const missing = PLAYER_NAMES.filter((n) => !r.text.includes(n));
+  // Dashboard HTML-escapes names (same esc() as server.js), so compare the
+  // escaped form: Darcy O'Hare renders as Darcy O&#39;Hare.
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const missing = PLAYER_NAMES.filter((n) => !r.text.includes(esc(n)));
   check('coach dashboard lists all 30 players', r.status === 200 && missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : '30/30 present');
   r = await req(`/players/${FORTIER}`);
   check('coach can open any player page', r.status === 200, `status ${r.status}`);
