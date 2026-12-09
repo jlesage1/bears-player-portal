@@ -6,6 +6,10 @@
 // Run:  npm install && node seed.js && npm start
 // Env:  PORT (default 3000), SESSION_SECRET (set a long random value in production),
 //       DB_PATH (default ./data/bears-portal.db)
+//       Email (optional, see email.js): SMTP_HOST, SMTP_PORT, SMTP_SECURE,
+//       SMTP_USER, SMTP_PASS, SMTP_FROM, PORTAL_URL.
+//       Without SMTP set, change notifications are recorded in the activity
+//       log only and no email is sent.
 
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -13,6 +17,7 @@ const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const { openDb } = require('./db');
+const { notifyChange } = require('./email');
 
 const app = express();
 let db; // opened by main() before the server starts listening
@@ -108,6 +113,47 @@ function requireCoach(req, res, next) {
   next();
 }
 
+// A coach may edit any player's plan; a player may edit only their own plan.
+function requireCoachOrPlanOwner(req, res, next) {
+  const id = parseInt(req.params.id, 10);
+  if (req.user.role === 'coach') return next();
+  if (req.user.role === 'player' && req.user.id === id) return next();
+  return res.status(403).send(page('Not allowed', `<p>Coaches can edit any plan. A player can only edit their own plan.</p><p><a href="/">Back to your page</a></p>`, req.user));
+}
+
+// Activity log + notifications. Every plan, clip, note and coach-video
+// change is recorded in activity_log (the reliable record) and emailed to
+// the coaches and the affected player (best effort, never blocking a save).
+async function logActivity(actor, player, action, detail) {
+  try {
+    await db.prepare('INSERT INTO activity_log (actor_id, actor_name, player_id, player_name, action, detail) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(actor ? actor.id : null, actor ? actor.display_name : 'System', player.id, player.display_name, action, detail || '');
+  } catch (e) {
+    console.log('Activity log failed:', e.message);
+  }
+}
+
+// Record one or more changes: log each one, then send ONE email naming the
+// first change and listing the rest. The email send is fire-and-forget; it
+// never blocks the request and never fails it.
+async function recordChanges(actor, player, changes) {
+  if (!changes || !changes.length) return;
+  for (const c of changes) await logActivity(actor, player, c.action, c.detail);
+  const detail = changes.map((c) => c.detail || c.action).filter(Boolean).join('; ');
+  try {
+    const p = notifyChange(db, {
+      playerId: player.id,
+      playerName: player.display_name,
+      actorName: actor.display_name,
+      action: changes[0].action,
+      detail,
+    });
+    if (p && p.catch) p.catch((e) => console.log('Email notify failed:', e.message));
+  } catch (e) {
+    console.log('Email notify failed:', e.message);
+  }
+}
+
 // CSRF: one token per session, checked on every POST.
 function csrfToken(req) {
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(16).toString('hex');
@@ -163,6 +209,16 @@ const CSS = `
   main a { color: #111; text-decoration: underline; }
   main a.btn, main .player-list a { text-decoration: none; }
   footer { text-align: center; color: #555; font-size: 12px; padding: 18px; }
+  h4 { font-size: 15px; margin: 16px 0 6px; }
+  .stattable { width: 100%; border-collapse: collapse; margin: 8px 0 4px; }
+  .stattable th { background: #111; color: #fff; text-align: left; padding: 8px 10px; font-size: 14px; }
+  .stattable td { border: 1px solid #d9dee5; padding: 8px 10px; font-size: 14px; }
+  .stattable td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  ul.tight { margin: 6px 0; padding-left: 20px; }
+  ul.tight li { margin: 4px 0; line-height: 1.45; }
+  .player-row { display: flex; gap: 8px; align-items: stretch; margin: 0 0 8px; }
+  .player-row > a:first-child { flex: 1; margin: 0; }
+  .player-row .planlink { display: flex; align-items: center; background: #111; color: #ffd400; border-radius: 10px; padding: 12px 14px; text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
 `;
 
 function page(title, body, user) {
@@ -225,6 +281,102 @@ function clipCard(clip, user) {
 }
 
 // ---------------------------------------------------------------------------
+// Development plans. One current plan per player, stored as JSON.
+// A player may only see and edit their own plan; a coach may see and
+// edit any plan. The plan page shows who last updated it and when.
+// ---------------------------------------------------------------------------
+
+async function getPlanForPlayer(playerId) {
+  const row = await db.prepare(
+    'SELECT dp.plan_json, dp.updated_at, u.display_name AS updated_by_name FROM dev_plans dp LEFT JOIN users u ON u.id = dp.updated_by WHERE dp.player_id = ?'
+  ).get(playerId);
+  if (!row) return null;
+  try {
+    return { plan: JSON.parse(row.plan_json), updated_at: row.updated_at, updated_by_name: row.updated_by_name || null };
+  } catch (e) { return null; }
+}
+
+async function savePlanForPlayer(playerId, plan, updatedById) {
+  const json = JSON.stringify(plan);
+  const existing = await db.prepare('SELECT id FROM dev_plans WHERE player_id = ?').get(playerId);
+  if (existing) {
+    await db.prepare("UPDATE dev_plans SET plan_json = ?, updated_at = datetime('now'), updated_by = ? WHERE player_id = ?").run(json, updatedById, playerId);
+  } else {
+    await db.prepare("INSERT INTO dev_plans (player_id, plan_json, updated_by) VALUES (?, ?, ?)").run(playerId, json, updatedById);
+  }
+}
+
+// Blank plan skeleton for a player with no plan yet (coach creates it by
+// editing). Section labels follow the player's position.
+function blankPlan(kind) {
+  const skater = kind !== 'goalie';
+  return {
+    kind: skater ? 'skater' : 'goalie',
+    stats: {},
+    stats_note: '',
+    identity: '',
+    identity_bullets: [],
+    projected_role: '',
+    identity_keys: [{ title: '', bullets: [] }, { title: '', bullets: [] }, { title: '', bullets: [] }, { title: '', bullets: [] }],
+    skills: (skater
+      ? ['Shooting', 'Skating', 'Puck Skills', 'Compete / Strength', 'Offensive Hockey Sense', 'Defensive Hockey Sense']
+      : ['Positioning', 'Movement', 'Rebound Control', 'Puck Handling', 'Reads', 'Compete / Strength']
+    ).map((label) => ({ label, text: '' })),
+    off_tech: Array.from({ length: 5 }, () => ({ title: '', text: '' })),
+    off_drills: [],
+    def_tech: Array.from({ length: 5 }, () => ({ title: '', text: '' })),
+    def_drills: [],
+  };
+}
+
+function planSectionHeading(plan, which) {
+  if (plan.kind === 'goalie') {
+    if (which === 'off') return 'Puck-Handling and Breakout Skills';
+    if (which === 'off_drills') return 'Key Puck-Handling Drills';
+    if (which === 'def') return 'Defensive Technical / Tactical Skills';
+    if (which === 'def_drills') return 'Key Defensive Drills';
+  }
+  if (which === 'off') return 'Offensive Technical / Tactical Skills';
+  if (which === 'off_drills') return 'Key Offensive Drills';
+  if (which === 'def') return 'Defensive Technical / Tactical Skills';
+  if (which === 'def_drills') return 'Key Defensive Drills';
+  return '';
+}
+
+function renderPlan(plan, player) {
+  const pos = player.position === 'goalie' ? 'G' : (plan.kind === 'goalie' ? 'G' : '');
+  const statRows = Object.entries(plan.stats || {}).map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('');
+  const stats = statRows ? `<div class="card"><h3>Season Stats</h3>
+    <table class="stattable"><tr><th>Stat</th><th style="text-align:right">Regular Season</th></tr>${statRows}</table>
+    ${plan.stats_note ? `<p class="meta">${esc(plan.stats_note)}</p>` : ''}</div>` : '';
+  const bullets = (items) => (items && items.length)
+    ? `<ul class="tight">${items.filter(Boolean).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : '';
+  const keys = (plan.identity_keys || []).filter((k) => k.title || (k.bullets && k.bullets.length)).map((k) =>
+    `<h4>${esc(k.title)}</h4>${bullets(k.bullets)}`).join('');
+  const skills = (plan.skills || []).filter((s) => s.text).map((s) =>
+    `<h4>${esc(s.label)}</h4><p class="note">${esc(s.text)}</p>`).join('');
+  const tech = (items) => (items || []).filter((t) => t.title || t.text).map((t) =>
+    `<h4>${esc(t.title)}</h4><p class="note">${esc(t.text)}</p>`).join('');
+  const drills = (items) => bullets(items);
+  return `${stats}
+  <div class="card"><h3>Player Identity</h3>
+    <p class="note">${esc(plan.identity)}</p>${bullets(plan.identity_bullets)}
+    <h4>Projected Role</h4><p class="note">${esc(plan.projected_role)}</p></div>
+  <div class="card"><h3>Identity Keys</h3>${keys}</div>
+  <div class="card"><h3>Individual Skills</h3>${skills}</div>
+  <div class="card"><h3>${esc(planSectionHeading(plan, 'off'))}</h3>${tech(plan.off_tech)}
+    <h4>${esc(planSectionHeading(plan, 'off_drills'))}</h4>${drills(plan.off_drills)}</div>
+  <div class="card"><h3>${esc(planSectionHeading(plan, 'def'))}</h3>${tech(plan.def_tech)}
+    <h4>${esc(planSectionHeading(plan, 'def_drills'))}</h4>${drills(plan.def_drills)}</div>`;
+}
+
+// One textarea per line for a list, so a coach edits one bullet/drill per line.
+function linesArea(name, items) {
+  return `<textarea name="${name}">${esc((items || []).join('\n'))}</textarea>`;
+}
+
+// ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
 
@@ -264,20 +416,35 @@ app.get('/logout', (req, res) => {
 // ---- Coach dashboard: list of all players ----
 app.get('/dashboard', requireLogin, requireCoach, async (req, res) => {
   const players = await listPlayers();
+  const activity = await db.prepare('SELECT * FROM activity_log ORDER BY created_at DESC, id DESC LIMIT 20').all();
+  const feed = activity.length
+    ? `<h3>Recent activity</h3><div class="card">${activity.map((a) =>
+        `<p class="meta"><strong>${esc(a.actor_name)}</strong> ${esc(a.action)} &middot; ${esc(a.player_name)}${a.detail ? ' &middot; ' + esc(a.detail) : ''} <span>&middot; ${esc(a.created_at.slice(0, 16))} UTC</span></p>`).join('')}</div>`
+    : '<h3>Recent activity</h3><p class="meta">No activity yet. Plan, clip, note and coach-video changes will show up here.</p>';
   const msg = req.query.added ? '<p class="ok">Player added.</p>'
     : req.query.removed ? '<p class="ok">Player removed.</p>'
     : req.query.pw ? '<p class="ok">Password changed.</p>'
+    : req.query.email ? '<p class="ok">Player email saved.</p>'
     : req.query.clip ? '<p class="ok">Clip added.</p>'
     : req.query.clipdeleted ? '<p class="ok">Clip deleted.</p>'
     : req.query.clipedited ? '<p class="ok">Clip updated.</p>' : '';
   const rows = (await Promise.all(players.map(async (p) => {
     const clips = (await db.prepare('SELECT COUNT(*) c FROM clips WHERE player_id = ?').get(p.id)).c;
-    return `<a href="/players/${p.id}">${esc(p.display_name)}${p.number ? ' #' + esc(p.number) : ''} <span>&middot; ${clips} clip${clips === 1 ? '' : 's'}</span></a>`;
+    return `<div class="player-row"><a href="/players/${p.id}">${esc(p.display_name)}${p.number ? ' #' + esc(p.number) : ''} <span>&middot; ${clips} clip${clips === 1 ? '' : 's'}</span></a><a class="planlink" href="/players/${p.id}/plan">Plan</a></div>`;
   }))).join('');
   res.send(page('Coaches', `<h2>Players (${players.length})</h2>${msg}
     <div class="player-list">${rows}</div>
+    ${feed}
     <p><a class="btn" href="/coach/players/new">Add a player</a></p>
     <h3>Manage a player</h3>
+    <form method="post" action="/coach/players/email" class="card">
+      <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
+      <label>Player</label>
+      <select name="player_id">${players.map((p) => `<option value="${p.id}">${esc(p.display_name)}</option>`).join('')}</select>
+      <label>Player email (for change notifications; leave blank to clear)</label>
+      <input type="text" name="email" autocomplete="off" placeholder="player@example.com">
+      <p><button class="btn" type="submit">Save email</button></p>
+    </form>
     <form method="post" action="/coach/players/password" class="card">
       <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
       <label>Player</label>
@@ -358,7 +525,122 @@ const PAGE_SIZE = 6;
   res.send(page(player.display_name, `<h2>${esc(player.display_name)}${player.number ? ' #' + esc(player.number) : ''}</h2>
     ${msg}
     <p class="chips">${goodCount} keep doing it &middot; ${workCount} work on &middot; ${clips.length} total</p>
+    <p><a class="btn secondary" href="/players/${id}/plan">Development plan</a>${req.user.role === 'coach' ? ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit plan</a>` : ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit my plan</a>`}</p>
     ${coachBar}${filterBar}${list}${pager}`, user));
+});
+
+// ---- Development plan. Same privacy rule as clips: a player sees only
+// their own plan; a coach sees any player's plan. ----
+app.get('/players/:id/plan', requireLogin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(404).send(page('Not found', '<p>That player does not exist.</p>', req.user));
+  const player = await getUserById(id);
+  if (!player || player.role !== 'player') return res.status(404).send(page('Not found', '<p>That player does not exist.</p>', req.user));
+  if (req.user.role === 'player' && req.user.id !== id) {
+    return res.status(403).send(page('Not allowed', '<h2>Not allowed</h2><p>You can only view your own development plan. This plan belongs to another player.</p><p><a href="/">Back to your page</a></p>', req.user));
+  }
+  const planRow = await getPlanForPlayer(id);
+  const plan = planRow && planRow.plan;
+  const posLabel = player.position === 'goalie' ? 'Goalie' : (plan && plan.kind === 'goalie' ? 'Goalie' : '');
+  const head = `<h2>${esc(player.display_name)}${player.number ? ' #' + esc(player.number) : ''}${posLabel ? ' &middot; ' + posLabel : ''}</h2>
+    <p class="meta">Development plan &middot; Smiths Falls Bears</p>`;
+  if (!plan) {
+    return res.send(page('Development plan', `${head}
+      <p class="meta">No development plan has been written for ${esc(player.display_name)} yet.</p>
+      ${req.user.role === 'coach' ? `<p><a class="btn" href="/plans/${id}/edit">Write the plan</a></p>` : `<p><a class="btn" href="/plans/${id}/edit">Write my plan</a></p>`}
+      <p><a href="/players/${id}">Back to clips</a></p>`, req.user));
+  }
+  const updatedLine = planRow.updated_at
+    ? `<p class="meta">Last updated${planRow.updated_by_name ? ' by ' + esc(planRow.updated_by_name) : ''} on ${esc(planRow.updated_at.slice(0, 16))} UTC</p>`
+    : '';
+  const editBar = req.user.role === 'coach'
+    ? `<p><a class="btn" href="/plans/${id}/edit">Edit plan</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`
+    : `<p><a class="btn" href="/plans/${id}/edit">Edit my plan</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`;
+  res.send(page('Development plan', `${head}${updatedLine}${editBar}${renderPlan(plan, player)}
+    <p><a href="/players/${id}">Back to clips</a></p>`, req.user));
+});
+
+// ---- Edit a development plan. A coach may edit any plan; a player may
+// edit only their own plan (enforced by requireCoachOrPlanOwner). ----
+app.get('/plans/:id/edit', requireLogin, requireCoachOrPlanOwner, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(404).send('Player not found.');
+  const player = await getUserById(id);
+  if (!player || player.role !== 'player') return res.status(404).send('Player not found.');
+  const planRow = await getPlanForPlayer(id);
+  const plan = (planRow && planRow.plan) || blankPlan(player.position);
+  const csrf = csrfToken(req);
+  const statInputs = Object.entries(plan.stats || {}).map(([k, v]) =>
+    `<label>${esc(k)}</label><input type="text" name="stats_${esc(k)}" value="${esc(v)}">`).join('');
+  const skillAreas = (plan.skills || []).map((s, i) =>
+    `<label>${esc(s.label)}</label><textarea name="skill${i}">${esc(s.text)}</textarea>`).join('');
+  const techBlock = (prefix, items) => (items || []).map((t, i) =>
+    `<label>${prefix} ${i + 1} title</label><input type="text" name="${prefix}${i}_title" value="${esc(t.title)}">
+     <label>${prefix} ${i + 1} detail</label><textarea name="${prefix}${i}_text">${esc(t.text)}</textarea>`).join('');
+  const keyBlock = (plan.identity_keys || []).map((k, i) =>
+    `<label>Identity key ${i + 1} title</label><input type="text" name="key${i}_title" value="${esc(k.title)}">
+     <label>Identity key ${i + 1} points (one per line)</label>${linesArea(`key${i}_bullets`, k.bullets)}`).join('');
+  res.send(page('Edit development plan', `<h2>Edit plan: ${esc(player.display_name)}</h2>
+    <form method="post" action="/plans/${id}/edit" class="card">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <input type="hidden" name="kind" value="${esc(plan.kind)}">
+      <h3>Season stats</h3>${statInputs}
+      <label>Stats note (scope, e.g. games covered)</label><input type="text" name="stats_note" value="${esc(plan.stats_note || '')}">
+      <h3>Player identity</h3>
+      <label>Identity (one or two sentences)</label><textarea name="identity">${esc(plan.identity)}</textarea>
+      <label>Identity points (one per line)</label>${linesArea('identity_bullets', plan.identity_bullets)}
+      <label>Projected role</label><input type="text" name="projected_role" value="${esc(plan.projected_role)}">
+      <h3>Identity keys</h3>${keyBlock}
+      <h3>Individual skills</h3>${skillAreas}
+      <h3>${esc(planSectionHeading(plan, 'off'))}</h3>${techBlock('off', plan.off_tech)}
+      <label>${esc(planSectionHeading(plan, 'off_drills'))} (one per line)</label>${linesArea('off_drills', plan.off_drills)}
+      <h3>${esc(planSectionHeading(plan, 'def'))}</h3>${techBlock('def', plan.def_tech)}
+      <label>${esc(planSectionHeading(plan, 'def_drills'))} (one per line)</label>${linesArea('def_drills', plan.def_drills)}
+      <p><button class="btn" type="submit">Save plan</button></p>
+    </form>
+    <p><a href="/players/${id}/plan">Back to plan</a></p>`, req.user));
+});
+
+app.post('/plans/:id/edit', requireLogin, requireCoachOrPlanOwner, checkCsrf, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(404).send('Player not found.');
+  const player = await getUserById(id);
+  if (!player || player.role !== 'player') return res.status(404).send('Player not found.');
+  const planRow = await getPlanForPlayer(id);
+  const hadPlan = !!planRow;
+  const current = (planRow && planRow.plan) || blankPlan(player.position);
+  const lines = (v) => String(v || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  const plan = { kind: req.body.kind === 'goalie' ? 'goalie' : 'skater' };
+  plan.stats = {};
+  for (const k of Object.keys(current.stats || {})) {
+    plan.stats[k] = String(req.body[`stats_${k}`] || '').trim();
+  }
+  plan.stats_note = String(req.body.stats_note || '').trim();
+  plan.identity = String(req.body.identity || '').trim();
+  plan.identity_bullets = lines(req.body.identity_bullets);
+  plan.projected_role = String(req.body.projected_role || '').trim();
+  plan.identity_keys = (current.identity_keys || []).map((k, i) => ({
+    title: String(req.body[`key${i}_title`] || '').trim(),
+    bullets: lines(req.body[`key${i}_bullets`]),
+  }));
+  plan.skills = (current.skills || []).map((s, i) => ({
+    label: s.label,
+    text: String(req.body[`skill${i}`] || '').trim(),
+  }));
+  const tech = (prefix, items) => (items || []).map((t, i) => ({
+    title: String(req.body[`${prefix}${i}_title`] || '').trim(),
+    text: String(req.body[`${prefix}${i}_text`] || '').trim(),
+  }));
+  plan.off_tech = tech('off', current.off_tech);
+  plan.off_drills = lines(req.body.off_drills);
+  plan.def_tech = tech('def', current.def_tech);
+  plan.def_drills = lines(req.body.def_drills);
+  await savePlanForPlayer(id, plan, req.user.id);
+  await recordChanges(req.user, player, [{
+    action: hadPlan ? 'development plan updated' : 'development plan created',
+    detail: plan.projected_role ? `Role: ${plan.projected_role}` : 'Development plan',
+  }]);
+  res.redirect(`/players/${id}/plan?saved=1`);
 });
 
 // ---- Coach: add player ----
@@ -370,6 +652,7 @@ app.get('/coach/players/new', requireLogin, requireCoach, (req, res) => {
       <label>Username (lowercase, no spaces, e.g. riopel)</label><input type="text" name="username" required>
       <label>Jersey number</label><input type="text" name="number">
       <label>Position</label><select name="position"><option value="skater">Skater</option><option value="goalie">Goalie</option></select>
+      <label>Player email (optional, for change notifications)</label><input type="text" name="email" autocomplete="off" placeholder="player@example.com">
       <label>Temporary password (min 8 characters, give it to the player)</label><input type="text" name="password" required minlength="8" autocomplete="off">
       <p><button class="btn" type="submit">Add player</button></p>
     </form>`, req.user));
@@ -381,11 +664,24 @@ app.post('/coach/players', requireLogin, requireCoach, checkCsrf, async (req, re
   const number = String(req.body.number || '').trim() || null;
   const position = req.body.position === 'goalie' ? 'goalie' : 'skater';
   const password = String(req.body.password || '');
+  const email = String(req.body.email || '').trim() || null;
   if (!username || !displayName || password.length < 8) return res.status(400).send('Fill in a name, username and a password of at least 8 characters.');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).send('That does not look like an email address.');
   if (await getUserByUsername(username)) return res.status(400).send('That username is already taken.');
-  await db.prepare('INSERT INTO users (username, display_name, role, number, position, password_hash) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(username, displayName, 'player', number, position, bcrypt.hashSync(password, 10));
+  await db.prepare('INSERT INTO users (username, display_name, role, number, position, password_hash, email) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(username, displayName, 'player', number, position, bcrypt.hashSync(password, 10), email);
   res.redirect('/dashboard?added=1');
+});
+
+app.post('/coach/players/email', requireLogin, requireCoach, checkCsrf, async (req, res) => {
+  const id = parseInt(req.body.player_id, 10);
+  const email = String(req.body.email || '').trim() || null;
+  if (!Number.isInteger(id)) return res.status(400).send('Pick a player.');
+  const target = await getUserById(id);
+  if (!target || target.role !== 'player') return res.status(404).send('Player not found.');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).send('That does not look like an email address.');
+  await db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, id);
+  res.redirect('/dashboard?email=1');
 });
 
 app.post('/coach/players/password', requireLogin, requireCoach, checkCsrf, async (req, res) => {
@@ -453,6 +749,10 @@ app.post('/coach/clips', requireLogin, requireCoach, checkCsrf, async (req, res)
   await db.prepare(`INSERT INTO clips (player_id, youtube_id, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(playerId, youtubeId, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, req.user.id);
+  const detailParts = [title];
+  if (note) detailParts.push('with a coach note');
+  if (coachVideo.url) detailParts.push('with a coach video');
+  await recordChanges(req.user, player, [{ action: 'clip added', detail: detailParts.join(' ') }]);
   res.redirect(`/players/${playerId}?clip=1`);
 });
 
@@ -475,6 +775,18 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (
   if (req.body.coach_video_url && !coachVideo.url) return clipForm(req, res, { ...clip, ...req.body }, clip.player_id, 'That coach video link did not work.');
   await db.prepare('UPDATE clips SET youtube_id = ?, title = ?, game_date = ?, tag = ?, note = ?, coach_video_url = ?, coach_video_youtube_id = ? WHERE id = ?')
     .run(youtubeId, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, clip.id);
+  const player = await getUserById(clip.player_id);
+  const changes = [];
+  if (note !== (clip.note || '')) {
+    changes.push({ action: (clip.note || '') === '' ? 'note added' : 'note updated', detail: title });
+  }
+  if (coachVideo.url && !clip.coach_video_url) {
+    changes.push({ action: 'coach video added', detail: title });
+  }
+  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || youtubeId !== clip.youtube_id) {
+    changes.push({ action: 'clip updated', detail: title });
+  }
+  await recordChanges(req.user, player, changes);
   res.redirect(`/players/${clip.player_id}?clipedited=1`);
 });
 
@@ -482,6 +794,8 @@ app.post('/coach/clips/:id/delete', requireLogin, requireCoach, checkCsrf, async
   const clip = await db.prepare('SELECT * FROM clips WHERE id = ?').get(req.params.id);
   if (!clip) return res.status(404).send('Clip not found.');
   await db.prepare('DELETE FROM clips WHERE id = ?').run(clip.id);
+  const player = await getUserById(clip.player_id);
+  await recordChanges(req.user, player, [{ action: 'clip deleted', detail: clip.title }]);
   res.redirect(`/players/${clip.player_id}?clipdeleted=1`);
 });
 

@@ -15,14 +15,58 @@ streaming are YouTube's, not ours. See `DEPLOY.md` for the sizing numbers.
   grouped by tag: **Keep doing it** (good) and **Work on** (needs improvement).
   Each clip embeds the YouTube player, shows the coach note, and, where the
   coach added one, a coach video (YouTube or Loom) explaining the clip. A
-  "Copy link to send to a scout" button copies the YouTube link.
+  "Copy link to send to a scout" button copies the YouTube link. Each player
+  also has a **Development plan** (see below) that they can view and edit.
 - **Coaches** log in and see all 25 players. From a player page they can add,
   edit or delete clips, and from the dashboard they can add or remove players
-  and change a player's password.
-- **Privacy is enforced server-side.** Every player page checks the logged-in
-  session against the player id in the URL. A player who guesses another
-  player's page address gets a 403 denial, not the other player's clips.
-  There is no client-side-only check anywhere.
+  and change a player's password. They can view and edit any player's
+  development plan.
+- **Privacy is enforced server-side.** Every player page and plan checks the
+  logged-in session against the player id in the URL. A player who guesses
+  another player's page address gets a 403 denial, not the other player's
+  clips or plan. There is no client-side-only check anywhere.
+
+## Development plans
+
+Modelled on the Anaheim Ducks template Jason provided. Each player has one
+current plan: season stats, player identity, projected role, four identity
+keys, individual skills, offensive and defensive technical/tactical skills,
+and key drills. Goalies get a goaltending version (positioning, rebound
+control, puck handling, reads).
+
+- A player can view and **edit their own plan** (their own plan only).
+- A coach can view and edit **any** player's plan.
+- The plan page shows who last updated it and when.
+- Plans are seeded from `dev_plans_data.js` with `node seed_dev_plans.js`
+  (safe to re-run: it inserts new plans and updates existing ones, and
+  never touches users or clips). The stats in the seeded plans come from
+  the real Bears analytics (`tables_v2.json`, 26 games Sep 18 - Dec 6,
+  2026); where the template has a stat we do not have, it is left out
+  rather than made up.
+
+## Activity log and change notifications
+
+Every plan create/edit, clip add/delete, note add/update, and coach-video
+add is recorded in the `activity_log` table (who did what, to which player,
+what changed, when). The coach dashboard shows a **Recent activity** feed,
+newest first, so coaches can see at a glance what changed.
+
+When a change is made, the portal also emails the four coaches and the
+affected player (if they have an email on file). Email is set up with
+environment variables only (see below); if no email is configured, the
+send is skipped silently and the save still works. The activity log is
+the reliable record; email is a best-effort extra.
+
+- Coach emails are seeded: Jason LeSage (jason.lesage1@gmail.com), Pat
+  Malloy (Pmalloy@sympatico.ca), Kyle Rankin (Kmrankin19@gmail.com),
+  Marc LaFleur (lafleur_marc@hotmail.com).
+- Player emails start blank. A coach sets one from the dashboard
+  ("Save email" form) or when adding a player.
+- Email is sent with nodemailer over SMTP. Set these on Render when an
+  email account is ready: `SMTP_HOST`, `SMTP_PORT` (default 587),
+  `SMTP_SECURE` (true if port 465), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+  (defaults to SMTP_USER), `PORTAL_URL` (defaults to the live portal URL).
+  No password or API key is stored in the code or the repo.
 
 ## Run it locally
 
@@ -31,6 +75,7 @@ Requires Node.js 22 or newer (for the built-in `node:sqlite`).
 ```sh
 npm install
 npm run seed        # creates data/bears-portal.db and credentials/seed-credentials.txt
+node seed_dev_plans.js   # adds the 25 development plans
 npm start           # serves at http://localhost:3000
 ```
 
@@ -44,6 +89,10 @@ Environment variables (all optional locally):
   for local use only.
 - `DB_PATH` — default `./data/bears-portal.db`.
 - `COOKIE_SECURE=true` — set in production behind HTTPS.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,
+  `SMTP_FROM`, `PORTAL_URL` — email notifications (see "Activity log and
+  change notifications" above). All optional; without them, no email is
+  sent and the activity log is the only record.
 
 ## Logins
 
@@ -96,6 +145,9 @@ load at a time (pagination). The database for 2,500 clips is a few megabytes
 - `server.js` — the whole app (routes, auth, pages).
 - `db.js` — SQLite schema and open helper.
 - `seed.js` — creates coaches, players, example clips, credentials file.
+- `dev_plans_data.js` — the 25 tailored development plans (data only).
+- `seed_dev_plans.js` — inserts/updates the plans into the database.
+- `email.js` — change-notification emails (SMTP from env vars only).
 - `data/` — the SQLite database (created on first run, gitignored).
 - `credentials/` — the generated login sheet (gitignored, Jason only).
 - `DEPLOY.md` — how to put it on the internet for free.

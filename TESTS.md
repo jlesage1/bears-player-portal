@@ -1,8 +1,9 @@
 # Portal local test results
 
-Run: 2026-12-09T16:58:09.795Z (America/Toronto, Dec 7, 2026).
+Run: 2026-12-09T18:16:37.733Z (America/Toronto, Dec 9, 2026).
 Server started locally on port 3101 against a scratch database seeded
-from the same seed script, plus 105 extra test clips on Riopel to prove
+from the same seed script (users, 3 example clips, all 25 development
+plans), plus 105 extra test clips on Riopel to prove
 pagination at 100+ clips per player.
 
 - PASS: unauthenticated player page redirects to /login (status 302)
@@ -30,13 +31,39 @@ pagination at 100+ clips per player.
 - PASS: page 2 loads and reports Page 2 of 18 (status 200)
 - PASS: tag filter narrows the list (filtered page count differs)
 - PASS: game filter narrows the list (game filter applied)
+- PASS: player sees own development plan (status 200)
+- PASS: plan page shows who last updated it and when (meta line present)
+- PASS: player plan page offers Edit my plan (edit link present)
+- PASS: other player plan denied (403) (status 403)
+- PASS: denied plan page leaks no other-player plan text (no Fortier identity in body)
+- PASS: player can open own plan edit form (status 200)
+- PASS: player plan edit posts cleanly (status 302, loc /players/22/plan?saved=1)
+- PASS: player plan edit saved and shows (edited identity present)
+- PASS: plan page now names the player as last updater (updater is Riopel)
+- PASS: player plan edit recorded in activity log (1 rows)
+- PASS: other player plan edit form denied (403) (status 403)
+- PASS: other player plan edit POST refused (403) (status 403)
+- PASS: refused plan edit changed nothing (Fortier identity intact)
+- PASS: coach can open any plan edit form (status 200)
+- PASS: coach plan edit posts cleanly (status 302, loc /players/15/plan?saved=1)
+- PASS: coach plan edit saved and shows (edited identity present)
+- PASS: coach plan page names Jason as last updater (updater is Jason)
+- PASS: coach plan edit recorded in activity log (1 rows)
+- PASS: dashboard shows Recent activity feed (feed heading present)
+- PASS: feed shows the plan updates (plan entries present)
+- PASS: feed shows the coach-added clip (clip entry present)
+- PASS: activity log has the plan and clip entries (3 rows)
+- PASS: coach email seeded for Jason (jason.lesage1@gmail.com)
+- PASS: coach set player email posts cleanly (status 302, loc /dashboard?email=1)
+- PASS: player email stored (riopel-test@example.com)
+- PASS: no-SMTP email send skipped silently (logged, no crash) (skip logged)
 - PASS: after logout, player page redirects to /login (status 302)
 
-**Result: 26/26 checks passed.**
+**Result: 52/52 checks passed.**
 
 ## Sizing check (grounds the DEPLOY.md numbers)
 
-- Test database with 109 clips: 36,864 bytes on disk.
+- Test database with 109 clips: 184,320 bytes on disk.
 - That is the whole database file (users, clips, indexes). 2,500 clips is
   a few megabytes at most, which is why the free tiers in DEPLOY.md have
   so much headroom.

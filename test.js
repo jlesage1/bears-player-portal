@@ -66,6 +66,27 @@ async function csrfFrom(path) {
 }
 const countEmbeds = (html) => (html.match(/youtube-nocookie\.com\/embed\//g) || []).length;
 
+// Parse an edit-plan form back into a field object, so a test can change one
+// field and post the whole form back (the way a browser would).
+function unescapeHtml(s) {
+  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+function formFromEditPage(html) {
+  const obj = {};
+  for (const m of html.matchAll(/<input[^>]*name="([^"]+)"[^>]*>/g)) {
+    const vm = m[0].match(/value="([^"]*)"/);
+    if (vm) obj[m[1]] = unescapeHtml(vm[1]);
+  }
+  for (const m of html.matchAll(/<textarea[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/g)) {
+    obj[m[1]] = unescapeHtml(m[2]);
+  }
+  return obj;
+}
+const planIdentity = (playerId) => {
+  const row = db.prepare('SELECT plan_json FROM dev_plans WHERE player_id = ?').get(playerId);
+  return row ? JSON.parse(row.plan_json).identity : null;
+};
+
 (async () => {
   // 1. Unauthenticated request is sent to /login.
   let r = await req(`/players/${RIOPEL}`);
@@ -156,6 +177,92 @@ const countEmbeds = (html) => (html.match(/youtube-nocookie\.com\/embed\//g) || 
   r = await req(`/players/${RIOPEL}?game=2026-12-04`);
   check('game filter narrows the list', r.status === 200 && r.text.includes('2026-12-04'), 'game filter applied');
 
+  // 11. Development plans: a player sees only their own plan.
+  await login('riopel', pw.riopel);
+  r = await req(`/players/${RIOPEL}/plan`);
+  check('player sees own development plan', r.status === 200 && r.text.includes('Offensive winger who drives the line'), `status ${r.status}`);
+  check('plan page shows who last updated it and when', r.text.includes('Last updated by Jason LeSage on'), 'meta line present');
+  check('player plan page offers Edit my plan', r.text.includes('Edit my plan'), 'edit link present');
+  r = await req(`/players/${FORTIER}/plan`);
+  check('other player plan denied (403)', r.status === 403, `status ${r.status}`);
+  check('denied plan page leaks no other-player plan text', !r.text.includes('engine of the blue line'), 'no Fortier identity in body');
+
+  // 12. A player can edit their own plan, and the save sticks.
+  r = await req(`/plans/${RIOPEL}/edit`);
+  check('player can open own plan edit form', r.status === 200 && r.text.includes('Edit plan'), `status ${r.status}`);
+  const riopelFields = formFromEditPage(r.text);
+  riopelFields.identity = 'TEST IDENTITY - player edited';
+  riopelFields._csrf = await csrfFrom(`/plans/${RIOPEL}/edit`);
+  r = await req(`/plans/${RIOPEL}/edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form(riopelFields),
+  });
+  check('player plan edit posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${RIOPEL}/plan`), `status ${r.status}, loc ${r.location}`);
+  r = await req(`/players/${RIOPEL}/plan`);
+  check('player plan edit saved and shows', r.text.includes('TEST IDENTITY - player edited'), 'edited identity present');
+  check('plan page now names the player as last updater', r.text.includes('Last updated by Marc-Antoine Riopel on'), 'updater is Riopel');
+  const playerPlanLog = db.prepare("SELECT COUNT(*) c FROM activity_log WHERE action = 'development plan updated' AND player_name = 'Marc-Antoine Riopel' AND actor_name = 'Marc-Antoine Riopel'").get().c;
+  check('player plan edit recorded in activity log', playerPlanLog >= 1, `${playerPlanLog} rows`);
+
+  // 13. A player cannot edit another player's plan.
+  r = await req(`/plans/${FORTIER}/edit`);
+  check('other player plan edit form denied (403)', r.status === 403, `status ${r.status}`);
+  const fortierToken = await csrfFrom(`/players/${FORTIER}/plan`).catch(() => null);
+  const fortierFields = { _csrf: fortierToken || 'x', kind: 'skater', identity: 'TEST IDENTITY - sneaky player edit' };
+  r = await req(`/plans/${FORTIER}/edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form(fortierFields),
+  });
+  check('other player plan edit POST refused (403)', r.status === 403, `status ${r.status}`);
+  check('refused plan edit changed nothing', (planIdentity(FORTIER) || '').includes('engine of the blue line'), 'Fortier identity intact');
+
+  // 14. A coach can edit any player's plan.
+  await login('jason', pw.jason);
+  r = await req(`/plans/${FORTIER}/edit`);
+  check('coach can open any plan edit form', r.status === 200 && r.text.includes('Edit plan'), `status ${r.status}`);
+  const fortierEdit = formFromEditPage(r.text);
+  fortierEdit.identity = 'TEST IDENTITY - coach edited';
+  fortierEdit._csrf = await csrfFrom(`/plans/${FORTIER}/edit`);
+  r = await req(`/plans/${FORTIER}/edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form(fortierEdit),
+  });
+  check('coach plan edit posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${FORTIER}/plan`), `status ${r.status}, loc ${r.location}`);
+  r = await req(`/players/${FORTIER}/plan`);
+  check('coach plan edit saved and shows', r.text.includes('TEST IDENTITY - coach edited'), 'edited identity present');
+  check('coach plan page names Jason as last updater', r.text.includes('Last updated by Jason LeSage on'), 'updater is Jason');
+  const coachPlanLog = db.prepare("SELECT COUNT(*) c FROM activity_log WHERE action = 'development plan updated' AND player_name = 'Alex Fortier' AND actor_name = 'Jason LeSage'").get().c;
+  check('coach plan edit recorded in activity log', coachPlanLog >= 1, `${coachPlanLog} rows`);
+
+  // 15. Activity feed on the coach dashboard shows plan and clip changes.
+  r = await req('/dashboard');
+  check('dashboard shows Recent activity feed', r.status === 200 && r.text.includes('Recent activity'), 'feed heading present');
+  check('feed shows the plan updates', r.text.includes('development plan updated') && r.text.includes('Marc-Antoine Riopel') && r.text.includes('Alex Fortier'), 'plan entries present');
+  check('feed shows the coach-added clip', r.text.includes('clip added') && r.text.includes('TEST CLIP - coach added'), 'clip entry present');
+  const activityCount = db.prepare('SELECT COUNT(*) c FROM activity_log').get().c;
+  check('activity log has the plan and clip entries', activityCount >= 3, `${activityCount} rows`);
+
+  // 16. Coach emails are seeded; a coach can set a player email.
+  const jasonEmail = db.prepare("SELECT email FROM users WHERE username = 'jason'").get().email;
+  check('coach email seeded for Jason', jasonEmail === 'jason.lesage1@gmail.com', jasonEmail);
+  const emailToken = await csrfFrom('/dashboard');
+  r = await req('/coach/players/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ _csrf: emailToken, player_id: RIOPEL, email: 'riopel-test@example.com' }),
+  });
+  check('coach set player email posts cleanly', r.status === 302 && (r.location || '').includes('/dashboard?email=1'), `status ${r.status}, loc ${r.location}`);
+  const riopelEmail = db.prepare("SELECT email FROM users WHERE username = 'riopel'").get().email;
+  check('player email stored', riopelEmail === 'riopel-test@example.com', riopelEmail);
+
+  // 17. Email send fails silently with no SMTP configured: every save above
+  // succeeded, and the server log shows the send was skipped, not crashed.
+  const serverLog = fs.readFileSync('/tmp/bears-portal-test-server.log', 'utf8');
+  check('no-SMTP email send skipped silently (logged, no crash)', serverLog.includes('Email not configured, skipping send'), 'skip logged');
+
   // 10. Logout ends the session.
   r = await req('/logout');
   cookie = '';
@@ -168,9 +275,10 @@ const countEmbeds = (html) => (html.match(/youtube-nocookie\.com\/embed\//g) || 
   const md = [
     '# Portal local test results',
     '',
-    `Run: ${new Date().toISOString()} (America/Toronto, Dec 7, 2026).`,
+    `Run: ${new Date().toISOString()} (America/Toronto, Dec 9, 2026).`,
     'Server started locally on port 3101 against a scratch database seeded',
-    'from the same seed script, plus 105 extra test clips on Riopel to prove',
+    'from the same seed script (users, 3 example clips, all 25 development',
+    'plans), plus 105 extra test clips on Riopel to prove',
     'pagination at 100+ clips per player.',
     '',
     ...results.map((x) => `- ${x.ok ? 'PASS' : 'FAIL'}: ${x.name}${x.detail ? ` (${x.detail})` : ''}`),
