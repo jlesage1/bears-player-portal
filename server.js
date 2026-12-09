@@ -23,6 +23,11 @@ const app = express();
 let db; // opened by main() before the server starts listening
 const PORT = process.env.PORT || 3000;
 
+// Render (and Cloudflare) terminate TLS at the proxy, so the app itself sees
+// plain HTTP. Without this, req.secure is false and the Secure session cookie
+// (COOKIE_SECURE=true on Render) is never set, so login silently fails.
+app.set('trust proxy', 1);
+
 app.use(express.urlencoded({ extended: false }));
 // Team logo and other static assets (Bears logo lives in public/).
 app.use('/public', express.static(path.join(__dirname, 'public')));
