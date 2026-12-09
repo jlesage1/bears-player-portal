@@ -1,13 +1,20 @@
 // Email notifications for the Bears player portal.
 //
-// Reads SMTP credentials from environment variables only. No password or
-// API key is stored here or anywhere in the repo. Set these on Render
-// (or in the local environment) when an email account is ready:
-//   SMTP_HOST, SMTP_PORT (default 587), SMTP_SECURE (true if port 465),
-//   SMTP_USER, SMTP_PASS, SMTP_FROM (defaults to SMTP_USER),
+// Two sending methods, in order of preference:
+//   1. SendGrid HTTPS API (preferred on Render, which blocks outbound SMTP).
+//      Set SENDGRID_API_KEY and SENDGRID_FROM on Render. SENDGRID_FROM must
+//      be a Single Sender verified in SendGrid (e.g. jason.lesage1@gmail.com).
+//      The API runs over HTTPS (port 443), so Render's SMTP block does not
+//      apply. Free tier is 100 emails/day, plenty for portal notifications.
+//   2. SMTP via nodemailer (fallback, works where outbound SMTP is allowed).
+//      Set SMTP_HOST, SMTP_PORT (default 587), SMTP_SECURE (true if port 465),
+//      SMTP_USER, SMTP_PASS, SMTP_FROM (defaults to SMTP_USER).
 //   PORTAL_URL (defaults to the live portal URL).
 //
-// If SMTP is not configured, or if sending fails, the send is a silent
+// No password or API key is stored here or anywhere in the repo. Set these
+// on Render (or in the local environment) when an email account is ready.
+//
+// If no method is configured, or if sending fails, the send is a silent
 // no-op: it logs and returns false. It never throws, so it never blocks
 // or breaks a save. The activity log is the reliable record; email is
 // a best-effort extra.
@@ -33,7 +40,40 @@ function makeTransport() {
   return nodemailer.createTransport({ host, port, secure, auth: { user, pass } });
 }
 
+async function sendViaSendGrid({ to, subject, text }) {
+  const apiKey = process.env.SENDGRID_API_KEY;
+  const from = process.env.SENDGRID_FROM;
+  if (!apiKey || !from) return null; // not configured
+  const recipients = (Array.isArray(to) ? to : [to]).map((email) => ({ email }));
+  try {
+    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: recipients }],
+        from: { email: from },
+        subject,
+        content: [{ type: 'text/plain', value: text }],
+      }),
+    });
+    if (res.status === 202) return true;
+    const body = await res.text().catch(() => '');
+    console.log('Email send failed: SendGrid HTTP', res.status, body.slice(0, 300));
+    return false;
+  } catch (e) {
+    console.log('Email send failed:', e.message);
+    return false;
+  }
+}
+
 async function sendMail({ to, subject, text }) {
+  // Prefer SendGrid (HTTPS, not blocked by Render). Returns null if not configured.
+  const viaSendGrid = await sendViaSendGrid({ to, subject, text });
+  if (viaSendGrid !== null) return viaSendGrid;
+  // Fall back to SMTP.
   const transport = makeTransport();
   if (!transport) {
     console.log('Email not configured, skipping send. Subject:', subject);
