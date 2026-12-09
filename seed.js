@@ -67,6 +67,11 @@ const PLAYERS = [
   { username: 'vanderwal', display: 'Kian Vanderwal', number: '71', position: 'skater' },
   { username: 'weich', display: 'Jakob Weich', number: '24', position: 'skater' },
   { username: 'winterstein', display: 'Gavin Winterstein', number: '6', position: 'skater' },
+  { username: 'delamaire', display: 'Shane Delamaire', number: '11', position: 'skater' },
+  { username: 'cox', display: 'Cooper Cox', number: '15', position: 'skater' },
+  { username: 'barnett', display: 'Nicholas Barnett', number: '18', position: 'skater' },
+  { username: 'pasher', display: 'Xander Pasher', number: '85', position: 'skater' },
+  { username: 'ohare', display: "Darcy O'Hare", number: '30', position: 'goalie' },
   { username: 'campbell', display: 'Beckett Campbell', number: null, position: 'goalie' },
   { username: 'heideman', display: 'Logan Heideman', number: null, position: 'goalie' },
 ];
