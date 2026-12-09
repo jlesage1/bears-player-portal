@@ -955,7 +955,198 @@ heideman: {
     { title: "Post play and the rush", text: "Be set on the post and read the rush. Know when to challenge and when to hold your ground." }
   ],
   def_drills: ["Angle and depth, be square and set", "Rebound control, steer it to the corner", "Screen shots, fight for the sightline", "Post play, seal the post and read the pass"]
+},
+delamaire: {
+  kind: "skater",
+  stats: { "GP": "13", "TOI": "193:54", "TOI/GP": "14:55", "G": "4", "A": "8", "P": "12", "P/GP": "0.92", "+/-": "+5", "SOG": "20", "CORSI": "51.0%", "Battles": "36.4%", "FO%": "57.1%", "Take-Give": "-24", "xG": "2.96" },
+  stats_note: "13 CCHL regular-season games, Sep 18 - Dec 6, 2026. CORSI is even strength only. Nearly a point a game from a middle-six role, with battles and puck management as the work.",
+  identity: "Productive middle-six forward. 12 points in 13 games, 4 goals on 2.96 expected goals, and a plus 5. He scores and he drives play at even strength, but the battles and the puck management are holding him back.",
+  identity_bullets: ["12 points in 13 games, 0.92 points per game", "4 goals on 2.96 expected goals, he finishes above what the chances say", "51.0% CORSI, he drives play at even strength"],
+  projected_role: "Middle-six winger, second power-play unit, scores at nearly a point a game",
+  identity_keys: [
+    { title: "Win more puck battles", bullets: ["36.4% on battles is the clearest gap in your game, and it is below the team line", "Get your body and stick into the battle first, not second", "Win the puck back and your line stays in the offensive zone"] },
+    { title: "Take care of the puck", bullets: ["Take-give is minus 24, the puck is coming off your stick too often", "Make the simple play when there is nothing on, live to play another shift", "Fewer turnovers means more time with the puck and more points"] },
+    { title: "Keep finishing", bullets: ["4 goals on 20 shots, and you score more than the chances say you should", "Get to the net front and the slot, that is where your goals come from", "Shoot with a purpose, you pick good spots"] },
+    { title: "Keep the pace", bullets: ["0.92 points per game is a top-six pace, hold it", "Be reliable in your own end first, the offence follows", "Win your draws when you take them, 57.1% is a good start"] }
+  ],
+  skills: [
+    { label: "Shooting", text: "4 goals on 20 shots. You finish above expected, so keep getting to the slot and shooting in stride." },
+    { label: "Skating", text: "Good north-south speed. Use it to separate on the forecheck and to get back on the backcheck." },
+    { label: "Puck Skills", text: "Clean hands and a good first pass, 8 assists in 13 games. The work is in protecting the puck through contact." },
+    { label: "Compete / Strength", text: "Competes hard but loses too many battles (36.4%). Get lower, get your stick in first, and win the 50-50s." },
+    { label: "Offensive Hockey Sense", text: "Reads the play well and finds the soft ice. 12 points in 13 games is the proof. Keep trusting that read." },
+    { label: "Defensive Hockey Sense", text: "Plus 5 and 51.0% CORSI, you are fine without the puck. The battles number has to come up for the line to defend better." }
+  ],
+  off_tech: [
+    { title: "Defensive touches", text: "Start the breakout with a clean first touch. Face the play, take the puck on your forehand, and move it north in one motion." },
+    { title: "Skating through the neutral zone", text: "Carry with speed and attack the blue line. You are at your best when you enter the zone with the puck and a step on the defender." },
+    { title: "Neutral-zone touches", text: "Support the puck through the middle. Be an option on both sides so the breakout has two lanes, not one." },
+    { title: "Play with the puck in the offensive zone", text: "Hold the puck on the wall and look for the seam. You create from the half-wall, so get there and stay dangerous." },
+    { title: "Play without the puck offensively", text: "Move to the slot when your linemate has the puck. Your goals come from getting open, not from standing still." }
+  ],
+  off_drills: ["1-on-1 drive the net with a shot in stride", "Half-wall seam pass and one-timer", "Neutral-zone regroup and attack the blue line with speed", "Slot find and shoot off the pass"],
+  def_tech: [
+    { title: "1v1 defending in the defensive zone", text: "Close on the puck carrier with your stick in the lane. Do not let him walk to the middle." },
+    { title: "Team defending in the defensive zone", text: "Stay on your side and trust the structure. Win your battle and the zone clears." },
+    { title: "Defending the rush, gap", text: "Pick the carrier up at the blue line and take away his time. A tight gap starts the whole defensive play." },
+    { title: "Defending the rush, reads", text: "Read speed and numbers. If it is an odd-man rush, take the pass and force the shot from outside." },
+    { title: "Defensive positioning in the offensive zone", text: "Be the high forward. Stay above the puck so a turnover does not turn into a break the other way." }
+  ],
+  def_drills: ["1-on-1 close the gap at the blue line", "D-zone battle and clear, win the puck first", "Backcheck through the middle and pick up your man", "High forward reload after a turnover"]
+},
+cox: {
+  kind: "skater",
+  stats: { "GP": "15", "TOI": "118:54", "TOI/GP": "7:56", "G": "1", "A": "4", "P": "5", "P/GP": "0.33", "+/-": "+4", "SOG": "7", "CORSI": "39.9%", "Battles": "41.1%", "FO%": "44.0%", "Take-Give": "-27", "xG": "1.05" },
+  stats_note: "15 CCHL regular-season games, Sep 18 - Dec 6, 2026. CORSI is even strength only. Limited minutes at 7:56 a game, so the plan is about earning more ice time, not about a season of numbers.",
+  identity: "Depth forward working for more ice time. 15 games at under 8 minutes a night, 5 points, and a plus 4. He does not hurt the team, but the possession and the puck management have to come up for the minutes to grow.",
+  identity_bullets: ["5 points in 15 games on limited minutes", "Plus 4, he does not hurt the team when he is on the ice", "Only 7:56 a game, so this plan is about earning more ice time"],
+  projected_role: "Depth forward, working toward a regular spot and more minutes",
+  identity_keys: [
+    { title: "Earn more ice time", bullets: ["7:56 a game is a depth role, the minutes grow when the details are right", "Be reliable in your own end first, the offence follows", "Win your battles and the coaches will keep putting you in"] },
+    { title: "Win more puck battles", bullets: ["41.1% on battles is below the team line", "Get your body and stick into the battle first, not second", "Winning the puck back is how your line stays in the offensive zone"] },
+    { title: "Take care of the puck", bullets: ["Take-give is minus 27, the puck is coming off your stick too often", "Make the simple play when there is nothing on, live to play another shift", "Fewer turnovers means more trust and more minutes"] },
+    { title: "Drive play forward", bullets: ["39.9% CORSI says the puck is going the wrong way too often", "Get the puck deep and go to work on the forecheck", "Do not try to do too much, do your job every shift"] }
+  ],
+  skills: [
+    { label: "Shooting", text: "1 goal on 7 shots. Get to the net front and shoot in stride when the lane is there." },
+    { label: "Skating", text: "Good speed. Use it on the forecheck to close the gap and on the backcheck to get to your man first." },
+    { label: "Puck Skills", text: "Clean hands and a good first pass, 4 assists in 15 games. Protect the puck through contact." },
+    { label: "Compete / Strength", text: "Competes hard but loses too many battles (41.1%). Get lower, get your stick in first, and win the 50-50s." },
+    { label: "Offensive Hockey Sense", text: "Finds the soft ice and makes the simple play. Keep it simple and the points will come with the minutes." },
+    { label: "Defensive Hockey Sense", text: "Plus 4, he is responsible without the puck. The possession number has to come up for the role to grow." }
+  ],
+  off_tech: [
+    { title: "Defensive touches", text: "Start the breakout with a clean first touch. Face the play, take the puck on your forehand, and move it north in one motion." },
+    { title: "Skating through the neutral zone", text: "Carry with speed and attack the blue line. You are at your best when you enter the zone with the puck and a step on the defender." },
+    { title: "Neutral-zone touches", text: "Support the puck through the middle. Be an option on both sides so the breakout has two lanes, not one." },
+    { title: "Play with the puck in the offensive zone", text: "Hold the puck on the wall and look for the seam. You create from the half-wall, so get there and stay dangerous." },
+    { title: "Play without the puck offensively", text: "Move to the slot when your linemate has the puck. Your goals come from getting open, not from standing still." }
+  ],
+  off_drills: ["1-on-1 drive the net with a shot in stride", "Half-wall seam pass and one-timer", "Neutral-zone regroup and attack the blue line with speed", "Slot find and shoot off the pass"],
+  def_tech: [
+    { title: "1v1 defending in the defensive zone", text: "Close on the puck carrier with your stick in the lane. Do not let him walk to the middle." },
+    { title: "Team defending in the defensive zone", text: "Stay on your side and trust the structure. Win your battle and the zone clears." },
+    { title: "Defending the rush, gap", text: "Pick the carrier up at the blue line and take away his time. A tight gap starts the whole defensive play." },
+    { title: "Defending the rush, reads", text: "Read speed and numbers. If it is an odd-man rush, take the pass and force the shot from outside." },
+    { title: "Defensive positioning in the offensive zone", text: "Be the high forward. Stay above the puck so a turnover does not turn into a break the other way." }
+  ],
+  def_drills: ["1-on-1 close the gap at the blue line", "D-zone battle and clear, win the puck first", "Backcheck through the middle and pick up your man", "High forward reload after a turnover"]
+},
+barnett: {
+  kind: "skater",
+  stats: { "GP": "11", "TOI": "95:40", "TOI/GP": "8:42", "G": "1", "A": "3", "P": "4", "P/GP": "0.36", "+/-": "+4", "SOG": "7", "CORSI": "39.4%", "Battles": "44.9%", "FO%": "41.7%", "Take-Give": "-21", "xG": "1.13" },
+  stats_note: "11 CCHL regular-season games, Sep 18 - Dec 6, 2026. CORSI is even strength only. Limited minutes at 8:42 a game, so the plan is about earning more ice time, not about a season of numbers.",
+  identity: "Depth forward working for more ice time. 11 games at under 9 minutes a night, 4 points, and a plus 4. He does not hurt the team, but the possession and the puck management have to come up for the minutes to grow.",
+  identity_bullets: ["4 points in 11 games on limited minutes", "Plus 4, he does not hurt the team when he is on the ice", "Only 8:42 a game, so this plan is about earning more ice time"],
+  projected_role: "Depth forward, working toward a regular spot and more minutes",
+  identity_keys: [
+    { title: "Earn more ice time", bullets: ["8:42 a game is a depth role, the minutes grow when the details are right", "Be reliable in your own end first, the offence follows", "Win your battles and the coaches will keep putting you in"] },
+    { title: "Win more puck battles", bullets: ["44.9% on battles is below the team line", "Get your body and stick into the battle first, not second", "Winning the puck back is how your line stays in the offensive zone"] },
+    { title: "Take care of the puck", bullets: ["Take-give is minus 21, the puck is coming off your stick too often", "Make the simple play when there is nothing on, live to play another shift", "Fewer turnovers means more trust and more minutes"] },
+    { title: "Drive play forward", bullets: ["39.4% CORSI says the puck is going the wrong way too often", "Get the puck deep and go to work on the forecheck", "Do not try to do too much, do your job every shift"] }
+  ],
+  skills: [
+    { label: "Shooting", text: "1 goal on 7 shots. Get to the net front and shoot in stride when the lane is there." },
+    { label: "Skating", text: "Good speed. Use it on the forecheck to close the gap and on the backcheck to get to your man first." },
+    { label: "Puck Skills", text: "Clean hands and a good first pass, 3 assists in 11 games. Protect the puck through contact." },
+    { label: "Compete / Strength", text: "Competes hard but loses too many battles (44.9%). Get lower, get your stick in first, and win the 50-50s." },
+    { label: "Offensive Hockey Sense", text: "Finds the soft ice and makes the simple play. Keep it simple and the points will come with the minutes." },
+    { label: "Defensive Hockey Sense", text: "Plus 4, he is responsible without the puck. The possession number has to come up for the role to grow." }
+  ],
+  off_tech: [
+    { title: "Defensive touches", text: "Start the breakout with a clean first touch. Face the play, take the puck on your forehand, and move it north in one motion." },
+    { title: "Skating through the neutral zone", text: "Carry with speed and attack the blue line. You are at your best when you enter the zone with the puck and a step on the defender." },
+    { title: "Neutral-zone touches", text: "Support the puck through the middle. Be an option on both sides so the breakout has two lanes, not one." },
+    { title: "Play with the puck in the offensive zone", text: "Hold the puck on the wall and look for the seam. You create from the half-wall, so get there and stay dangerous." },
+    { title: "Play without the puck offensively", text: "Move to the slot when your linemate has the puck. Your goals come from getting open, not from standing still." }
+  ],
+  off_drills: ["1-on-1 drive the net with a shot in stride", "Half-wall seam pass and one-timer", "Neutral-zone regroup and attack the blue line with speed", "Slot find and shoot off the pass"],
+  def_tech: [
+    { title: "1v1 defending in the defensive zone", text: "Close on the puck carrier with your stick in the lane. Do not let him walk to the middle." },
+    { title: "Team defending in the defensive zone", text: "Stay on your side and trust the structure. Win your battle and the zone clears." },
+    { title: "Defending the rush, gap", text: "Pick the carrier up at the blue line and take away his time. A tight gap starts the whole defensive play." },
+    { title: "Defending the rush, reads", text: "Read speed and numbers. If it is an odd-man rush, take the pass and force the shot from outside." },
+    { title: "Defensive positioning in the offensive zone", text: "Be the high forward. Stay above the puck so a turnover does not turn into a break the other way." }
+  ],
+  def_drills: ["1-on-1 close the gap at the blue line", "D-zone battle and clear, win the puck first", "Backcheck through the middle and pick up your man", "High forward reload after a turnover"]
+},
+pasher: {
+  kind: "skater",
+  stats: { "GP": "1", "TOI": "14:36", "TOI/GP": "14:36", "G": "1", "A": "0", "P": "1", "P/GP": "1.00", "+/-": "+2", "SOG": "1", "CORSI": "37.1%", "Battles": "68.8%", "Take-Give": "-1", "xG": "0.03" },
+  stats_note: "1 CCHL regular-season game, Nov 13, 2026 vs Kemptville. Almost no data, one game only, as an affiliate call-up. Everything below is about earning the next call-up, not about a season of numbers. CORSI is even strength only.",
+  identity: "Affiliate defenceman with a strong first look. One game, one goal, plus 2, and 68.8% on battles. There is not enough here to judge him, so the plan is simple: earn the next call-up, defend hard, and build from there.",
+  identity_bullets: ["1 goal in his only game, a good first look", "68.8% on battles in that game, the best part of his night", "Only 1 game as an affiliate, so this plan is about earning the next call-up, not fixing a season of numbers"],
+  projected_role: "Affiliate defenceman, working toward a regular spot",
+  identity_keys: [
+    { title: "Earn the next call-up", bullets: ["One good game is a start, not a job", "Be reliable in your own end first, the offence follows", "Win your battles and the coaches will keep calling you up"] },
+    { title: "Keep winning battles", bullets: ["68.8% in your only game is a strong sign, keep it up", "Get your body into the battle first and your stick in second", "Winning the puck back is how your pairing stays in the offensive zone"] },
+    { title: "Defend the blue line", bullets: ["Stand up at the blue line and take away time and space", "Do not back in and give the carrier room", "A tight gap starts the whole defensive play"] },
+    { title: "Keep it simple", bullets: ["Make the simple, fast first pass", "Get the puck out and go to work on the forecheck", "Do not try to do too much, do your job every shift"] }
+  ],
+  skills: [
+    { label: "Shooting", text: "1 goal on 1 shot in his only game. Get pucks through from the point and pick your spots." },
+    { label: "Skating", text: "Good feet for a defenceman. Use them to close the gap at the blue line instead of backing in." },
+    { label: "Puck Skills", text: "Clean first pass. Move it north in one motion and do not force it under pressure." },
+    { label: "Compete / Strength", text: "Strong on the puck, 68.8% on battles in his only game. Hard to move off it, keep that edge." },
+    { label: "Offensive Hockey Sense", text: "Jumped in and scored in his only game. Know when to join the rush and when to stay home." },
+    { label: "Defensive Hockey Sense", text: "Plus 2 in his only game. Reliable without the puck, but one game is too early to judge." }
+  ],
+  off_tech: [
+    { title: "Defensive touches", text: "Take the puck with your head up and move it north in one motion. A clean first pass starts the whole breakout." },
+    { title: "Skating through the neutral zone", text: "Carry the puck through the middle with speed when the lane is there. Join the rush when the play is on." },
+    { title: "Neutral-zone touches", text: "Support the puck through the middle. Be an option on both sides so the breakout has two lanes." },
+    { title: "Play with the puck in the offensive zone", text: "Walk the blue line and get pucks through to the net. Hold the line and keep the puck in." },
+    { title: "Play without the puck offensively", text: "Jump down when the play is on your side and the coverage is set. Be a shooting option, not a spectator." }
+  ],
+  off_drills: ["Walk the line and shoot through traffic", "Breakout, skate it out and hit the far winger", "Join the rush, 4-on-3 attack", "Point shot, one-timer off the pass"],
+  def_tech: [
+    { title: "1v1 defending in the defensive zone", text: "Close on the carrier with your stick in the lane. Take away the middle and force him to the wall." },
+    { title: "Team defending in the defensive zone", text: "Own your side and help on the walls. Win your battle and the puck comes out." },
+    { title: "Defending the rush, gap", text: "Stand up at the blue line and take away time and space. Do not back in and give the carrier room." },
+    { title: "Defending the rush, reads", text: "Read speed and numbers. If it is an odd-man rush, take the pass and force the shot from outside." },
+    { title: "Defensive positioning in the offensive zone", text: "Hold the line when the puck is in deep, but be ready to get back the moment it turns over. Read the danger early." }
+  ],
+  def_drills: ["Gap up at the blue line, stand up and take away time", "1-on-1 close the gap and force the carrier wide", "D-zone battle on the wall, win the puck and clear", "Rush defend, read the speed and take the pass"]
+},
+ohare: {
+  kind: "goalie",
+  stats: { "GP": "0", "GS": "0", "TOI": "0:00", "W": "0", "L": "0", "OTL": "0", "GA": "0", "GAA": "-", "SV%": "-", "GSAX (SOG, thru Nov 22)": "-" },
+  stats_note: "No CCHL regular-season games yet, Sep 18 - Dec 6, 2026. Affiliate goaltender who has not played a regular-season game. Everything below is about being ready for a debut and earning the next call-up, not about a season of numbers.",
+  identity: "Affiliate goaltender waiting for a debut. No regular-season games yet, so there are no numbers to judge. The plan is simple: be ready every night, work the details in practice, and earn the first start.",
+  identity_bullets: ["No regular-season games yet, so this plan is about being ready, not fixing numbers", "Affiliate goaltender, third on the depth chart", "Earn the debut by being the most prepared goalie in the room"],
+  projected_role: "Affiliate goaltender, working toward a regular-season debut",
+  identity_keys: [
+    { title: "Be ready every night", bullets: ["A debut can come with no warning, so prepare the same way for every game", "Be ready early, the first shot matters as much as the last", "Study the shooters and know their tendencies before you play them"] },
+    { title: "Own the details in practice", bullets: ["Positioning and tracking are the work when there are no games to judge", "Be square and set on every rep, not just the ones that count", "Control the rebounds in practice the way you will in a game"] },
+    { title: "Control the rebounds", bullets: ["Steer pucks to the corners, not back into the slot", "Freeze the puck when there is traffic and let the defence reset", "The fewer second chances you give up, the fewer goals go in"] },
+    { title: "Own the crease", bullets: ["Be big, be square, and be still", "Stay at the right depth, do not drift too deep", "Battle for every puck and every save"] }
+  ],
+  skills: [
+    { label: "Positioning", text: "This is the work. Be square and on your angle on every rep, and trust your depth instead of chasing the play." },
+    { label: "Movement", text: "Short, efficient pushes, and be set before the shot. Clean movements, on time, every time." },
+    { label: "Rebound Control", text: "Steer pucks to the corners and swallow the ones you can. Second chances are where the goals against come from." },
+    { label: "Puck Handling", text: "Stop the puck clean and set it for the defence. Know when to play it and when to leave it, and talk to the defence." },
+    { label: "Reads", text: "Read the release and react to it, do not guess. Track the puck all the way in and be patient on the shooter." },
+    { label: "Compete / Strength", text: "Battle for every puck and every save. Strong in the crease and hard to move, keep that edge." }
+  ],
+  off_tech: [
+    { title: "Playing the puck behind the net", text: "Stop the puck clean and set it for the defence. Be quick and be sure." },
+    { title: "Starting the breakout", text: "Your first pass starts the attack. Hit the open defenceman in stride." },
+    { title: "Handling dump-ins", text: "Read the dump-in early and decide fast: play it or leave it. Talk to the defence." },
+    { title: "Communication with the defence", text: "You see the whole ice, so talk. Call the screen, call the man, and call the play." },
+    { title: "Playing the puck under pressure", text: "When the forecheck is coming, make the simple play. A firm pass to the corner beats a turnover in front of your own net." }
+  ],
+  off_drills: ["Stop the puck and set it for the breakout", "First pass to the far defenceman in stride", "Dump-in reads, play it or leave it", "Talk through the breakout with the defence"],
+  def_tech: [
+    { title: "Positioning and depth", text: "Stay on your angle and at the right depth. Be big and square, and trust your positioning instead of chasing the play." },
+    { title: "Save selection", text: "Pick the right save for the shot. Butterfly for the low shot, stay up for the high one, and be patient." },
+    { title: "Rebound control", text: "Steer pucks to the corners and swallow the ones you can. The fewer second chances, the fewer goals." },
+    { title: "Tracking through screens", text: "Find the puck through traffic and track it all the way in. Fight for your sightline and do not guess." },
+    { title: "Post play and the rush", text: "Be set on the post and read the rush. Know when to challenge and when to hold your ground." }
+  ],
+  def_drills: ["Angle and depth, be square and set", "Rebound control, steer it to the corner", "Screen shots, fight for the sightline", "Post play, seal the post and read the pass"]
 }
+
 };
 
 module.exports = { DEV_PLANS };

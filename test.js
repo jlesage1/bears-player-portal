@@ -5,7 +5,7 @@
 //   2. wrong password fails
 //   3. a player sees their own clips
 //   4. a player asking for another player's page gets 403 and no data
-//   5. a coach sees all 25 players and any player page
+//   5. a coach sees all 30 players and any player page
 //   6. a coach-added clip appears on that player's page
 //   7. an invalid YouTube URL is rejected
 //   8. a player cannot use coach routes
@@ -130,12 +130,12 @@ const planIdentity = (playerId) => {
   const clipCount = db.prepare('SELECT COUNT(*) c FROM clips WHERE title = ?').get('sneaky').c;
   check('refused coach POST created nothing', clipCount === 0, `${clipCount} rows`);
 
-  // 5. A coach sees all 25 players and any player page.
+  // 5. A coach sees all 30 players and any player page.
   r = await login('jason', pw.jason);
   check('coach login works', r.status === 302 && r.location === '/', `status ${r.status}`);
   r = await req('/dashboard');
   const missing = PLAYER_NAMES.filter((n) => !r.text.includes(n));
-  check('coach dashboard lists all 25 players', r.status === 200 && missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : '25/25 present');
+  check('coach dashboard lists all 30 players', r.status === 200 && missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : '30/30 present');
   r = await req(`/players/${FORTIER}`);
   check('coach can open any player page', r.status === 200, `status ${r.status}`);
   check('coach sees Fortier clip and coach video', r.text.includes('Wrist shot') && r.text.includes('JWnEmDeKqSg'), 'clip + coach video present');
@@ -277,7 +277,7 @@ const planIdentity = (playerId) => {
     '',
     `Run: ${new Date().toISOString()} (America/Toronto, Dec 9, 2026).`,
     'Server started locally on port 3101 against a scratch database seeded',
-    'from the same seed script (users, 3 example clips, all 25 development',
+    'from the same seed script (users, 3 example clips, all 30 development',
     'plans), plus 105 extra test clips on Riopel to prove',
     'pagination at 100+ clips per player.',
     '',
