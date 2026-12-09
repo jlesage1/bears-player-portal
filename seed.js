@@ -37,10 +37,10 @@ if (force) {
 // Ebrahim and Polyviou are listed without a first name in the source data;
 // a coach can fix the display name by deleting and re-adding the player.
 const COACHES = [
-  { username: 'jason', display: 'Jason LeSage' },
-  { username: 'pat', display: 'Pat Malloy' },
-  { username: 'kyle', display: 'Kyle Rankin' },
-  { username: 'marc', display: 'Marc LaFleur' },
+  { username: 'jason', display: 'Jason LeSage', email: 'jason.lesage1@gmail.com' },
+  { username: 'pat', display: 'Pat Malloy', email: 'Pmalloy@sympatico.ca' },
+  { username: 'kyle', display: 'Kyle Rankin', email: 'Kmrankin19@gmail.com' },
+  { username: 'marc', display: 'Marc LaFleur', email: 'lafleur_marc@hotmail.com' },
 ];
 
 const PLAYERS = [
@@ -101,19 +101,19 @@ function randomPassword() {
 
 const credentials = [];
 const insertUser = db.prepare(
-  'INSERT INTO users (username, display_name, role, number, position, password_hash) VALUES (?, ?, ?, ?, ?, ?)'
+  'INSERT INTO users (username, display_name, role, number, position, password_hash, email) VALUES (?, ?, ?, ?, ?, ?, ?)'
 );
 const ids = {};
 
 for (const c of COACHES) {
   const pw = randomPassword();
-  const r = await insertUser.run(c.username, c.display, 'coach', null, null, bcrypt.hashSync(pw, 10));
+  const r = await insertUser.run(c.username, c.display, 'coach', null, null, bcrypt.hashSync(pw, 10), c.email);
   ids[c.username] = r.lastInsertRowid;
   credentials.push({ username: c.username, display: c.display, role: 'coach', password: pw });
 }
 for (const p of PLAYERS) {
   const pw = randomPassword();
-  const r = await insertUser.run(p.username, p.display, 'player', p.number, p.position, bcrypt.hashSync(pw, 10));
+  const r = await insertUser.run(p.username, p.display, 'player', p.number, p.position, bcrypt.hashSync(pw, 10), null);
   ids[p.username] = r.lastInsertRowid;
   credentials.push({ username: p.username, display: p.display, role: 'player', password: pw });
 }

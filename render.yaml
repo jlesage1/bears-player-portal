@@ -21,3 +21,18 @@ services:
         sync: false
       - key: TURSO_AUTH_TOKEN
         sync: false
+      # Email notifications (optional; see README.md). Leave unset until an
+      # email account is ready. Without them, no email is sent and the
+      # activity log is the only record.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: PORTAL_URL
+        sync: false

@@ -13,6 +13,9 @@ rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm" "$CREDENTIALS_PATH"
 echo "Seeding scratch database..."
 node seed.js --force > /dev/null
 
+echo "Seeding development plans for all 25 players..."
+node seed_dev_plans.js > /dev/null
+
 echo "Adding 105 extra test clips for Riopel (106 total with the example)..."
 node -e "
 const { DatabaseSync } = require('node:sqlite');

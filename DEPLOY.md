@@ -89,6 +89,16 @@ Then, in Render, set these environment variables on the web service:
 - `TURSO_DATABASE_URL` — from the Turso dashboard.
 - `TURSO_AUTH_TOKEN` — from the Turso dashboard.
 
+Optional, for change-notification emails (see README.md). Without these,
+no email is sent and the activity log on the dashboard is the only record:
+
+- `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_SECURE` (`true` if port 465),
+  `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — from whichever email account or
+  transactional-email service the team uses. No password or key is stored
+  in the code or the repo.
+- `PORTAL_URL` — the portal's public URL, used in the email body
+  (defaults to `https://bears-player-portal.onrender.com`).
+
 After the first deploy: log in as `jason`, delete the 3 EXAMPLE clips from
 the coach dashboard, and hand out the player logins from
 `credentials/seed-credentials.txt`.

@@ -20,6 +20,7 @@ const SCHEMA = `
     number TEXT,
     position TEXT CHECK (position IN ('skater', 'goalie')),
     password_hash TEXT NOT NULL,
+    email TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE TABLE IF NOT EXISTS clips (
@@ -36,7 +37,39 @@ const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_clips_player ON clips(player_id);
+  CREATE TABLE IF NOT EXISTS dev_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    plan_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_by INTEGER REFERENCES users(id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_dev_plans_player ON dev_plans(player_id);
+  CREATE TABLE IF NOT EXISTS activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_id INTEGER REFERENCES users(id),
+    actor_name TEXT NOT NULL,
+    player_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    player_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at DESC, id DESC);
 `;
+
+// Existing databases created before the email column existed get it added.
+// Runs after SCHEMA, so on a fresh database the column is already there and
+// the ALTER fails with "duplicate column", which is expected and swallowed.
+// Any other failure is logged, never fatal: email is optional.
+async function addEmailColumn(db) {
+  try {
+    await db.exec('ALTER TABLE users ADD COLUMN email TEXT');
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (!msg.includes('duplicate column')) console.log('Email column migration:', msg);
+  }
+}
 
 function openLocalDb() {
   // Lazy require: production (Turso) never loads node:sqlite.
@@ -47,7 +80,7 @@ function openLocalDb() {
   raw.exec('PRAGMA foreign_keys = ON;');
   raw.exec('PRAGMA journal_mode = WAL;');
   raw.exec(SCHEMA);
-  return {
+  const db = {
     kind: 'local',
     label: DB_PATH,
     prepare(sql) {
@@ -68,6 +101,10 @@ function openLocalDb() {
     },
     close: () => raw.close(),
   };
+  // The ALTER runs synchronously inside db.exec, so this is complete
+  // before openLocalDb returns even though the promise is not awaited.
+  addEmailColumn(db);
+  return db;
 }
 
 async function openTursoDb() {
@@ -77,7 +114,7 @@ async function openTursoDb() {
   const client = createClient({ url, authToken });
   try { await client.execute('PRAGMA foreign_keys = ON'); } catch (e) { /* remote may not accept it */ }
   await client.executeMultiple(SCHEMA);
-  return {
+  const db = {
     kind: 'turso',
     label: url,
     prepare(sql) {
@@ -105,6 +142,8 @@ async function openTursoDb() {
     batch: (statements) => client.batch(statements.map((s) => ({ sql: s.sql, args: s.args || [] }))),
     close: () => client.close(),
   };
+  await addEmailColumn(db);
+  return db;
 }
 
 async function openDb() {
