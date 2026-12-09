@@ -19,6 +19,8 @@ let db; // opened by main() before the server starts listening
 const PORT = process.env.PORT || 3000;
 
 app.use(express.urlencoded({ extended: false }));
+// Team logo and other static assets (Bears logo lives in public/).
+app.use('/public', express.static(path.join(__dirname, 'public')));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-only-secret-change-me-in-production',
   resave: false,
@@ -117,16 +119,17 @@ function checkCsrf(req, res, next) {
 }
 
 // ---------------------------------------------------------------------------
-// HTML. Server-rendered, mobile-first, team navy.
+// HTML. Server-rendered, mobile-first, team colours: yellow, black, white.
 // ---------------------------------------------------------------------------
 
 const CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f2f4f7; color: #1a1a1a; }
-  header { background: #0a2240; color: #fff; padding: 14px 16px; }
+  header { background: #111; color: #fff; padding: 14px 16px; }
   header .inner { max-width: 760px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
-  header a { color: #bcd3ee; text-decoration: none; font-size: 14px; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; display: flex; align-items: center; gap: 10px; }
+  header h1 .logo { height: 38px; width: auto; }
+  header a { color: #ffd400; text-decoration: none; font-size: 14px; }
   main { max-width: 760px; margin: 0 auto; padding: 16px; }
   h2 { font-size: 20px; margin: 6px 0 12px; }
   h3 { font-size: 16px; margin: 20px 0 8px; }
@@ -136,20 +139,20 @@ const CSS = `
   .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 20px; margin-right: 6px; }
   .badge.good { background: #d9f2dd; color: #146c2e; }
   .badge.work { background: #fdeecb; color: #7a5b00; }
-  .badge.example { background: #e3e3e3; color: #555; }
+  .badge.example { background: #e3e3e3; color: #333; }
   .meta { color: #555; font-size: 13px; margin: 8px 0; }
   .note { white-space: pre-wrap; margin: 8px 0; line-height: 1.45; }
-  .btn { display: inline-block; background: #0a2240; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; text-decoration: none; }
-  .btn.secondary { background: #e7ebef; color: #0a2240; }
-  .btn.danger { background: #a31f1f; }
+  .btn { display: inline-block; background: #ffd400; color: #111; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; text-decoration: none; font-weight: 600; }
+  .btn.secondary { background: #e7ebef; color: #111; }
+  .btn.danger { background: #111; color: #fff; }
   .btn.small { padding: 6px 10px; font-size: 13px; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
   input[type=text], input[type=password], input[type=date], select, textarea { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #b9c2cc; border-radius: 8px; }
   textarea { min-height: 90px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .player-list a { display: block; background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; color: #0a2240; text-decoration: none; font-weight: 600; }
+  .player-list a { display: block; background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; color: #111; text-decoration: none; font-weight: 600; }
   .player-list a span { color: #555; font-weight: 400; }
-  .error { background: #fde8e8; color: #7a1414; border: 1px solid #f0b4b4; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
+  .error { background: #fff3c4; color: #111; border: 1px solid #ffd400; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; font-weight: 600; }
   .ok { background: #e2f4e5; color: #146c2e; border: 1px solid #a8d8b0; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
   .copybtn { cursor: pointer; }
   .filters { background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; }
@@ -157,7 +160,9 @@ const CSS = `
   .filters select { width: auto; flex: 1; min-width: 130px; }
   .chips { color: #555; font-size: 13px; margin: 0 0 12px; }
   .pager { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 16px; }
-  footer { text-align: center; color: #777; font-size: 12px; padding: 18px; }
+  main a { color: #111; text-decoration: underline; }
+  main a.btn, main .player-list a { text-decoration: none; }
+  footer { text-align: center; color: #555; font-size: 12px; padding: 18px; }
 `;
 
 function page(title, body, user) {
@@ -168,7 +173,7 @@ function page(title, body, user) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} | Bears Player Portal</title><style>${CSS}</style></head>
-<body><header><div class="inner"><h1>SMITHS FALLS BEARS &middot; PLAYER PORTAL</h1>${nav}</div></header>
+<body><header><div class="inner"><h1><img src="/public/bears-logo.png" class="logo" alt="Smiths Falls Bears logo">SMITHS FALLS BEARS &middot; PLAYER PORTAL</h1>${nav}</div></header>
 <main>${body}</main><footer>Private team portal. Do not share your login.</footer>
 <script>
   document.querySelectorAll('.copybtn').forEach(function (b) {
