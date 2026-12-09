@@ -1,0 +1,23 @@
+# Render blueprint for the Bears player portal (free plan).
+# NOTE: before the first deploy, db.js must be swapped for the Turso libSQL
+# client as described in DEPLOY.md. Render's free plan has an ephemeral
+# filesystem, so a local SQLite file would be wiped on restart. The Turso
+# env vars below are read by the swapped driver, not by the local build.
+services:
+  - type: web
+    name: bears-player-portal
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
