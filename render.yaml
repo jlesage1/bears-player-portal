@@ -23,10 +23,18 @@ services:
         sync: false
       # Email notifications (optional; see README.md). Leave unset until an
       # email account is ready. Without them, no email is sent and the
-      # activity log is the only record.
+      # activity log is the only record. SendGrid (HTTPS API) is preferred
+      # on Render, which blocks outbound SMTP; SMTP is a fallback for
+      # hosts where it is allowed.
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: SENDGRID_FROM
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
         sync: false
       - key: SMTP_USER
         sync: false
