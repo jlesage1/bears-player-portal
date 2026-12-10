@@ -530,7 +530,7 @@ const PAGE_SIZE = 6;
   res.send(page(player.display_name, `<h2>${esc(player.display_name)}${player.number ? ' #' + esc(player.number) : ''}</h2>
     ${msg}
     <p class="chips">${goodCount} keep doing it &middot; ${workCount} work on &middot; ${clips.length} total</p>
-    <p><a class="btn secondary" href="/players/${id}/plan">Development plan</a>${req.user.role === 'coach' ? ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit plan</a>` : ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit my plan</a>`}</p>
+    <p><a class="btn secondary" href="/players/${id}/plan">Development plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a>${req.user.role === 'coach' ? ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit plan</a>` : ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit my plan</a>`}</p>
     ${coachBar}${filterBar}${list}${pager}`, user));
 });
 
@@ -559,10 +559,40 @@ app.get('/players/:id/plan', requireLogin, async (req, res) => {
     ? `<p class="meta">Last updated${planRow.updated_by_name ? ' by ' + esc(planRow.updated_by_name) : ''} on ${esc(planRow.updated_at.slice(0, 16))} UTC</p>`
     : '';
   const editBar = req.user.role === 'coach'
-    ? `<p><a class="btn" href="/plans/${id}/edit">Edit plan</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`
-    : `<p><a class="btn" href="/plans/${id}/edit">Edit my plan</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`;
+    ? `<p><a class="btn" href="/plans/${id}/edit">Edit plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`
+    : `<p><a class="btn" href="/plans/${id}/edit">Edit my plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`;
   res.send(page('Development plan', `${head}${updatedLine}${editBar}${renderPlan(plan, player)}
     <p><a href="/players/${id}">Back to clips</a></p>`, req.user));
+});
+
+// ---- Development plan PDF. Same privacy rule as the plan page: a coach
+// may fetch any player's PDF; a player may fetch only their own. The PDFs
+// live in dev-plans/ at the repo root, NOT under public/, so they are never
+// served without login. Served inline so it opens in the browser. ----
+const PLAN_PDF_DIR = path.join(__dirname, 'dev-plans');
+app.get('/players/:id/plan.pdf', requireLogin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(404).send('Player not found.');
+  const player = await getUserById(id);
+  if (!player || player.role !== 'player') return res.status(404).send('Player not found.');
+  if (req.user.role === 'player' && req.user.id !== id) {
+    return res.status(403).send('Not allowed.');
+  }
+  const file = path.join(PLAN_PDF_DIR, `${player.username}-development-plan.pdf`);
+  res.sendFile(file, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${player.username}-development-plan.pdf"`,
+    },
+  }, (err) => {
+    if (!err) return;
+    if (err.code === 'ENOENT') {
+      if (!res.headersSent) return res.status(404).send('No plan PDF for this player yet.');
+      return;
+    }
+    console.log('Plan PDF send failed:', err.message);
+    if (!res.headersSent) return res.status(500).send('Could not open the plan PDF.');
+  });
 });
 
 // ---- Edit a development plan. A coach may edit any plan; a player may

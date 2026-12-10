@@ -44,7 +44,7 @@ async function req(path, opts = {}) {
   });
   const text = await res.text();
   const setCookie = res.headers.get('set-cookie');
-  return { status: res.status, text, location: res.headers.get('location'), setCookie };
+  return { status: res.status, text, location: res.headers.get('location'), setCookie, contentType: res.headers.get('content-type') };
 }
 function form(obj) {
   return new URLSearchParams(obj).toString();
@@ -265,6 +265,33 @@ const planIdentity = (playerId) => {
   // succeeded, and the server log shows the send was skipped, not crashed.
   const serverLog = fs.readFileSync('/tmp/bears-portal-test-server.log', 'utf8');
   check('no-SMTP email send skipped silently (logged, no crash)', serverLog.includes('Email not configured, skipping send'), 'skip logged');
+
+  // 18. Development plan PDFs: coach any, player only their own, missing 404.
+  await login('jason', pw.jason);
+  r = await req(`/players/${RIOPEL}/plan.pdf`);
+  check('coach can fetch a player plan PDF (200, application/pdf)', r.status === 200 && (r.contentType || '').includes('application/pdf') && r.text.startsWith('%PDF'), `status ${r.status}, type ${r.contentType}`);
+  await login('riopel', pw.riopel);
+  r = await req(`/players/${RIOPEL}/plan.pdf`);
+  check('player can fetch their own plan PDF (200)', r.status === 200 && (r.contentType || '').includes('application/pdf') && r.text.startsWith('%PDF'), `status ${r.status}`);
+  r = await req(`/players/${FORTIER}/plan.pdf`);
+  check('other player plan PDF denied (403)', r.status === 403, `status ${r.status}`);
+  check('denied plan PDF leaks no PDF bytes', !r.text.includes('%PDF'), 'no %PDF marker in body');
+  // Missing file: move Bonomo's PDF aside, fetch as coach, expect 404, restore.
+  const bonomoPdf = 'dev-plans/bonomo-development-plan.pdf';
+  const bonomoHidden = 'dev-plans/bonomo-development-plan.pdf.hidden-test';
+  await login('jason', pw.jason);
+  fs.renameSync(bonomoPdf, bonomoHidden);
+  try {
+    r = await req(`/players/${BONOMO}/plan.pdf`);
+    check('missing plan PDF returns 404', r.status === 404, `status ${r.status}`);
+    check('missing plan PDF returns no PDF bytes', !r.text.includes('%PDF'), 'no %PDF marker in body');
+  } finally {
+    fs.renameSync(bonomoHidden, bonomoPdf);
+  }
+  r = await req(`/players/${RIOPEL}/plan`);
+  check('plan page offers View plan PDF', r.text.includes('View plan PDF') && r.text.includes(`/players/${RIOPEL}/plan.pdf`), 'link present');
+  r = await req(`/players/${RIOPEL}`);
+  check('clips page offers View plan PDF', r.text.includes('View plan PDF') && r.text.includes(`/players/${RIOPEL}/plan.pdf`), 'link present');
 
   // 10. Logout ends the session.
   r = await req('/logout');
