@@ -26,7 +26,8 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS clips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    youtube_id TEXT NOT NULL,
+    youtube_id TEXT,
+    file TEXT,
     title TEXT NOT NULL,
     game_date TEXT,
     tag TEXT NOT NULL CHECK (tag IN ('good', 'work')),
@@ -71,6 +72,20 @@ async function addEmailColumn(db) {
   }
 }
 
+// Existing databases created before the file column existed get it added.
+// Same pattern as addEmailColumn: on a fresh database the column is already
+// there and the ALTER fails with "duplicate column", which is expected and
+// swallowed. Any other failure is logged, never fatal: a clip without a
+// file is just a YouTube clip.
+async function addClipFileColumn(db) {
+  try {
+    await db.exec('ALTER TABLE clips ADD COLUMN file TEXT');
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (!msg.includes('duplicate column')) console.log('Clip file column migration:', msg);
+  }
+}
+
 function openLocalDb() {
   // Lazy require: production (Turso) never loads node:sqlite.
   const { DatabaseSync } = require('node:sqlite');
@@ -104,6 +119,7 @@ function openLocalDb() {
   // The ALTER runs synchronously inside db.exec, so this is complete
   // before openLocalDb returns even though the promise is not awaited.
   addEmailColumn(db);
+  addClipFileColumn(db);
   return db;
 }
 
@@ -143,6 +159,7 @@ async function openTursoDb() {
     close: () => client.close(),
   };
   await addEmailColumn(db);
+  await addClipFileColumn(db);
   return db;
 }
 

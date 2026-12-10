@@ -1,6 +1,6 @@
 # Portal local test results
 
-Run: 2026-12-10T00:14:25.652Z (America/Toronto, Dec 9, 2026).
+Run: 2026-12-10T01:24:49.150Z (America/Toronto, Dec 9, 2026).
 Server started locally on port 3101 against a scratch database seeded
 from the same seed script (users, 3 example clips, all 30 development
 plans), plus 105 extra test clips on Riopel to prove
@@ -33,14 +33,17 @@ pagination at 100+ clips per player.
 - PASS: game filter narrows the list (game filter applied)
 - PASS: player sees own development plan (status 200)
 - PASS: plan page shows who last updated it and when (meta line present)
-- PASS: player plan page offers Edit my plan (edit link present)
+- PASS: player plan page offers no edit link (no edit link present)
 - PASS: other player plan denied (403) (status 403)
 - PASS: denied plan page leaks no other-player plan text (no Fortier identity in body)
-- PASS: player can open own plan edit form (status 200)
-- PASS: player plan edit posts cleanly (status 302, loc /players/22/plan?saved=1)
-- PASS: player plan edit saved and shows (edited identity present)
-- PASS: plan page now names the player as last updater (updater is Riopel)
-- PASS: player plan edit recorded in activity log (1 rows)
+- PASS: player own plan edit form denied (403) (status 403)
+- PASS: player own plan edit POST refused (403) (status 403)
+- PASS: refused own-plan edit changed nothing (Riopel identity intact)
+- PASS: coach can open Riopel plan edit form (status 200)
+- PASS: coach Riopel plan edit posts cleanly (status 302, loc /players/22/plan?saved=1)
+- PASS: coach Riopel plan edit saved and shows (edited identity present)
+- PASS: coach Riopel plan page names Jason as last updater (updater is Jason)
+- PASS: coach Riopel plan edit recorded in activity log (1 rows)
 - PASS: other player plan edit form denied (403) (status 403)
 - PASS: other player plan edit POST refused (403) (status 403)
 - PASS: refused plan edit changed nothing (Fortier identity intact)
@@ -65,13 +68,28 @@ pagination at 100+ clips per player.
 - PASS: missing plan PDF returns no PDF bytes (no %PDF marker in body)
 - PASS: plan page offers View plan PDF (link present)
 - PASS: clips page offers View plan PDF (link present)
+- PASS: coach add file clip posts cleanly (status 302, loc /players/22?clip=1)
+- PASS: file clip stores file name, empty youtube_id (file=test-sample.mp4, yt=)
+- PASS: file clip renders a video player (video tag present)
+- PASS: file clip omits the scout copy link (5 copy buttons)
+- PASS: coach can stream a player video clip (200, video/mp4) (status 200, type video/mp4)
+- PASS: video stream supports range requests (206) (status 206, range bytes 0-99/2296)
+- PASS: player can stream their own clip (200) (status 200)
+- PASS: coach add second file clip posts cleanly (status 302)
+- PASS: other player clip video denied (403) (status 403)
+- PASS: denied clip video leaks no video bytes (no ftyp marker in body)
+- PASS: missing clip file returns 404 (status 404)
+- PASS: missing clip file returns no video bytes (no ftyp marker in body)
+- PASS: YouTube clip video route returns 404 (status 404)
+- PASS: path-traversal file name rejected, nothing saved (status 200)
+- PASS: file not in clips folder rejected (status 200)
 - PASS: after logout, player page redirects to /login (status 302)
 
-**Result: 60/60 checks passed.**
+**Result: 78/78 checks passed.**
 
 ## Sizing check (grounds the DEPLOY.md numbers)
 
-- Test database with 109 clips: 217,088 bytes on disk.
+- Test database with 111 clips: 217,088 bytes on disk.
 - That is the whole database file (users, clips, indexes). 2,500 clips is
   a few megabytes at most, which is why the free tiers in DEPLOY.md have
   so much headroom.
