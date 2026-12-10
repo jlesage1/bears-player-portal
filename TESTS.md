@@ -1,8 +1,8 @@
 # Portal local test results
 
-Run: 2026-12-09T18:16:37.733Z (America/Toronto, Dec 9, 2026).
+Run: 2026-12-10T00:14:25.652Z (America/Toronto, Dec 9, 2026).
 Server started locally on port 3101 against a scratch database seeded
-from the same seed script (users, 3 example clips, all 25 development
+from the same seed script (users, 3 example clips, all 30 development
 plans), plus 105 extra test clips on Riopel to prove
 pagination at 100+ clips per player.
 
@@ -19,7 +19,7 @@ pagination at 100+ clips per player.
 - PASS: player POST to coach route is refused (status 403)
 - PASS: refused coach POST created nothing (0 rows)
 - PASS: coach login works (status 302)
-- PASS: coach dashboard lists all 25 players (25/25 present)
+- PASS: coach dashboard lists all 30 players (30/30 present)
 - PASS: coach can open any player page (status 200)
 - PASS: coach sees Fortier clip and coach video (clip + coach video present)
 - PASS: coach add-clip posts cleanly (status 302, loc /players/22?clip=1)
@@ -57,13 +57,21 @@ pagination at 100+ clips per player.
 - PASS: coach set player email posts cleanly (status 302, loc /dashboard?email=1)
 - PASS: player email stored (riopel-test@example.com)
 - PASS: no-SMTP email send skipped silently (logged, no crash) (skip logged)
+- PASS: coach can fetch a player plan PDF (200, application/pdf) (status 200, type application/pdf)
+- PASS: player can fetch their own plan PDF (200) (status 200)
+- PASS: other player plan PDF denied (403) (status 403)
+- PASS: denied plan PDF leaks no PDF bytes (no %PDF marker in body)
+- PASS: missing plan PDF returns 404 (status 404)
+- PASS: missing plan PDF returns no PDF bytes (no %PDF marker in body)
+- PASS: plan page offers View plan PDF (link present)
+- PASS: clips page offers View plan PDF (link present)
 - PASS: after logout, player page redirects to /login (status 302)
 
-**Result: 52/52 checks passed.**
+**Result: 60/60 checks passed.**
 
 ## Sizing check (grounds the DEPLOY.md numbers)
 
-- Test database with 109 clips: 184,320 bytes on disk.
+- Test database with 109 clips: 217,088 bytes on disk.
 - That is the whole database file (users, clips, indexes). 2,500 clips is
   a few megabytes at most, which is why the free tiers in DEPLOY.md have
   so much headroom.
