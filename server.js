@@ -228,7 +228,7 @@ const CSS = `
 function page(title, body, user) {
   const nav = user
     ? `<span>${esc(user.display_name)} (${esc(user.role)})</span>
-       <span><a href="/">Home</a> &nbsp; <a href="/logout">Log out</a></span>`
+       <span><a href="/">Home</a> &nbsp; <a href="/account/password">Change password</a> &nbsp; <a href="/logout">Log out</a></span>`
     : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -422,6 +422,41 @@ app.post('/login', async (req, res) => {
 
 app.get('/logout', (req, res) => {
   req.session.destroy(() => res.redirect('/login'));
+});
+
+// ---- Change your own password (coaches and players) ----
+app.get('/account/password', requireLogin, (req, res) => {
+  const err = req.query.err === 'current' ? 'Your current password was not correct.'
+    : req.query.err === 'short' ? 'The new password must be at least 8 characters.'
+    : req.query.err === 'mismatch' ? 'The new passwords did not match.'
+    : '';
+  const ok = req.query.ok ? '<p class="ok">Your password was changed.</p>' : '';
+  res.send(page('Change password', `<h2>Change your password</h2>
+    ${ok}
+    ${err ? `<p class="error">${err}</p>` : ''}
+    <form method="post" action="/account/password" class="card">
+      <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
+      <label>Current password</label><input type="password" name="current_password" autocomplete="current-password" required>
+      <label>New password (min 8 characters)</label><input type="password" name="new_password" autocomplete="new-password" required minlength="8">
+      <label>Confirm new password</label><input type="password" name="confirm_password" autocomplete="new-password" required minlength="8">
+      <p><button class="btn" type="submit">Change password</button></p>
+    </form>
+    <p><a href="/">Back</a></p>`, req.user));
+});
+
+app.post('/account/password', requireLogin, checkCsrf, async (req, res) => {
+  // getUserById does not select password_hash, so fetch the full row.
+  const user = await getUserByUsername(req.user.username);
+  const current = String(req.body.current_password || '');
+  const next = String(req.body.new_password || '');
+  const confirm = String(req.body.confirm_password || '');
+  if (!user || !bcrypt.compareSync(current, user.password_hash)) {
+    return res.redirect('/account/password?err=current');
+  }
+  if (next.length < 8) return res.redirect('/account/password?err=short');
+  if (next !== confirm) return res.redirect('/account/password?err=mismatch');
+  await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(next, 10), user.id);
+  res.redirect('/account/password?ok=1');
 });
 
 // ---- Coach dashboard: list of all players ----
