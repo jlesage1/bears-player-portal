@@ -47,7 +47,7 @@ async function main() {
     stmts.push({ sql: 'INSERT INTO users (id, username, display_name, role, number, position, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', args: [u.id, u.username, u.display_name, u.role, u.number, u.position, u.password_hash, u.created_at] });
   }
   for (const c of clips) {
-    stmts.push({ sql: 'INSERT INTO clips (id, player_id, youtube_id, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', args: [c.id, c.player_id, c.youtube_id, c.title, c.game_date, c.tag, c.note, c.coach_video_url, c.coach_video_youtube_id, c.created_by, c.created_at] });
+    stmts.push({ sql: 'INSERT INTO clips (id, player_id, youtube_id, file, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', args: [c.id, c.player_id, c.youtube_id, c.file || null, c.title, c.game_date, c.tag, c.note, c.coach_video_url, c.coach_video_youtube_id, c.created_by, c.created_at] });
   }
   await db.batch(stmts);
   console.log(`Inserted ${users.length} users, ${clips.length} clips in one batch.`);

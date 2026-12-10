@@ -30,12 +30,12 @@ if (force) {
 
 // Roster as approved by Jason, Dec 7, 2026. Identity is the full name, never
 // the number alone: two players share InStat number 5 in the source data
-// (Beaudoin's page lists #5 but he wears #59 in games; Bonomo is #5), and
-// Carroll and Prudhomme are both listed as #14 in the roster given.
-// Prudhomme is #51 on the CCHL site and #14 in InStat; #14 is used here and
-// a coach can correct it from the dashboard flow (delete and re-add).
-// Ebrahim and Polyviou are listed without a first name in the source data;
-// a coach can fix the display name by deleting and re-adding the player.
+// (Beaudoin's page lists #5 but he wears #59 in games; Bonomo is #5).
+// Prudhomme is #51 (confirmed by Jason Dec 9, 2026); InStat wrongly lists
+// him as #14, so #51 is used here.
+// Ebrahim is listed without a first name in the source data; a coach can
+// fix the display name by deleting and re-adding the player. Polyviou's
+// first name (Gabriel) and the goalies' numbers were corrected Dec 9, 2026.
 const COACHES = [
   { username: 'jason', display: 'Jason LeSage', email: 'jason.lesage1@gmail.com' },
   { username: 'pat', display: 'Pat Malloy', email: 'Pmalloy@sympatico.ca' },
@@ -59,8 +59,8 @@ const PLAYERS = [
   { username: 'iannuzzi', display: 'Luca Iannuzzi', number: '7', position: 'skater' },
   { username: 'macisaac', display: 'Nick MacIsaac', number: '4', position: 'skater' },
   { username: 'miller', display: 'Matthew Miller', number: '8', position: 'skater' },
-  { username: 'polyviou', display: 'Polyviou', number: '22', position: 'skater' },
-  { username: 'prudhomme', display: 'Logan Prudhomme', number: '14', position: 'skater' },
+  { username: 'polyviou', display: 'Gabriel Polyviou', number: '22', position: 'skater' },
+  { username: 'prudhomme', display: 'Logan Prudhomme', number: '51', position: 'skater' },
   { username: 'riopel', display: 'Marc-Antoine Riopel', number: '21', position: 'skater' },
   { username: 'simeoni', display: 'Evan Simeoni', number: '9', position: 'skater' },
   { username: 'smith', display: 'Jacob Smith', number: '27', position: 'skater' },
@@ -71,9 +71,9 @@ const PLAYERS = [
   { username: 'cox', display: 'Cooper Cox', number: '15', position: 'skater' },
   { username: 'barnett', display: 'Nicholas Barnett', number: '18', position: 'skater' },
   { username: 'pasher', display: 'Xander Pasher', number: '85', position: 'skater' },
-  { username: 'ohare', display: "Darcy O'Hare", number: '30', position: 'goalie' },
-  { username: 'campbell', display: 'Beckett Campbell', number: null, position: 'goalie' },
-  { username: 'heideman', display: 'Logan Heideman', number: null, position: 'goalie' },
+  { username: 'ohare', display: "Darcy O'Hare", number: '32', position: 'goalie' },
+  { username: 'campbell', display: 'Beckett Campbell', number: '1', position: 'goalie' },
+  { username: 'heideman', display: 'Logan Heideman', number: '30', position: 'goalie' },
 ];
 
 // Example clips. All three video ids were verified as public, embeddable

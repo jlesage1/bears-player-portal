@@ -1,7 +1,10 @@
 // Smiths Falls Bears player portal.
 // Private portal: each player sees ONLY their own clips, enforced server-side.
 // Coaches see every player and can add clips, notes and coach videos.
-// Clips are unlisted YouTube videos. The portal stores links only, never video files.
+// Clips are unlisted YouTube videos, or MP4 files in clips/ at the repo root
+// served by the portal itself. The portal stores links and file names only;
+// video files live in clips/, never under public/, so they are never served
+// without login.
 //
 // Run:  npm install && node seed.js && npm start
 // Env:  PORT (default 3000), SESSION_SECRET (set a long random value in production),
@@ -12,6 +15,7 @@
 //       log only and no email is sent.
 
 const path = require('node:path');
+const fs = require('node:fs');
 const crypto = require('node:crypto');
 const express = require('express');
 const session = require('express-session');
@@ -95,7 +99,7 @@ async function getUserByUsername(username) {
   return db.prepare('SELECT * FROM users WHERE username = ?').get(username);
 }
 async function listPlayers() {
-  return db.prepare("SELECT id, username, display_name, role, number, position FROM users WHERE role = 'player' ORDER BY display_name").all();
+  return db.prepare("SELECT id, username, display_name, role, number, position FROM users WHERE role = 'player' ORDER BY (number IS NULL), CAST(number AS INTEGER), display_name").all();
 }
 async function getClipsForPlayer(playerId) {
   return db.prepare('SELECT * FROM clips WHERE player_id = ? ORDER BY created_at DESC, id DESC').all(playerId);
@@ -118,13 +122,8 @@ function requireCoach(req, res, next) {
   next();
 }
 
-// A coach may edit any player's plan; a player may edit only their own plan.
-function requireCoachOrPlanOwner(req, res, next) {
-  const id = parseInt(req.params.id, 10);
-  if (req.user.role === 'coach') return next();
-  if (req.user.role === 'player' && req.user.id === id) return next();
-  return res.status(403).send(page('Not allowed', `<p>Coaches can edit any plan. A player can only edit their own plan.</p><p><a href="/">Back to your page</a></p>`, req.user));
-}
+// Development plans are edited by coaches only (Dec 9, 2026). Players can
+// view their own plan but cannot edit it; the edit routes use requireCoach.
 
 // Activity log + notifications. Every plan, clip, note and coach-video
 // change is recorded in activity_log (the reliable record) and emailed to
@@ -186,7 +185,7 @@ const CSS = `
   h3 { font-size: 16px; margin: 20px 0 8px; }
   .card { background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 14px; margin: 0 0 16px; }
   .video { position: relative; width: 100%; padding-top: 56.25%; border-radius: 8px; overflow: hidden; background: #000; }
-  .video iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+  .video iframe, .video video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
   .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 20px; margin-right: 6px; }
   .badge.good { background: #d9f2dd; color: #146c2e; }
   .badge.work { background: #fdeecb; color: #7a5b00; }
@@ -254,7 +253,13 @@ function clipCard(clip, user) {
     ? '<span class="badge good">KEEP DOING IT</span>'
     : '<span class="badge work">WORK ON</span>';
   const example = isExample ? '<span class="badge example">EXAMPLE &ndash; DELETE</span>' : '';
-  const watchUrl = `https://www.youtube.com/watch?v=${clip.youtube_id}`;
+  // A clip is either a local MP4 file (played by the browser) or a YouTube
+  // video (embedded). The file wins when one is set.
+  const isFile = !!(clip.file && String(clip.file).trim());
+  const watchUrl = isFile ? null : `https://www.youtube.com/watch?v=${clip.youtube_id}`;
+  const playerHtml = isFile
+    ? `<div class="video"><video controls preload="metadata" src="/clips/${clip.id}/video" title="${esc(clip.title)}"></video></div>`
+    : `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(clip.youtube_id)}" allowfullscreen title="${esc(clip.title)}"></iframe></div>`;
   let coachVideo = '';
   if (clip.coach_video_url) {
     if (clip.coach_video_youtube_id) {
@@ -274,21 +279,22 @@ function clipCard(clip, user) {
       </form>
     </div>` : '';
   return `<div class="card">
-    <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(clip.youtube_id)}" allowfullscreen title="${esc(clip.title)}"></iframe></div>
+    ${playerHtml}
     <h3 style="margin-top:12px">${esc(clip.title)}</h3>
     <div>${tag}${example}</div>
     <p class="meta">${clip.game_date ? 'Game: ' + esc(clip.game_date) + ' &middot; ' : ''}Added ${esc(clip.created_at.slice(0, 10))}</p>
     ${clip.note ? `<p class="note">${esc(clip.note)}</p>` : ''}
     ${coachVideo}
-    <p><button class="btn secondary small copybtn" data-link="${esc(watchUrl)}">Copy link to send to a scout</button></p>
+    ${watchUrl ? `<p><button class="btn secondary small copybtn" data-link="${esc(watchUrl)}">Copy link to send to a scout</button></p>` : ''}
     ${coachTools}
   </div>`;
 }
 
 // ---------------------------------------------------------------------------
 // Development plans. One current plan per player, stored as JSON.
-// A player may only see and edit their own plan; a coach may see and
-// edit any plan. The plan page shows who last updated it and when.
+// A player may only see their own plan; a coach may see and edit any plan.
+// Plans are edited by coaches only (Dec 9, 2026). The plan page shows who
+// last updated it and when.
 // ---------------------------------------------------------------------------
 
 async function getPlanForPlayer(playerId) {
@@ -530,7 +536,7 @@ const PAGE_SIZE = 6;
   res.send(page(player.display_name, `<h2>${esc(player.display_name)}${player.number ? ' #' + esc(player.number) : ''}</h2>
     ${msg}
     <p class="chips">${goodCount} keep doing it &middot; ${workCount} work on &middot; ${clips.length} total</p>
-    <p><a class="btn secondary" href="/players/${id}/plan">Development plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a>${req.user.role === 'coach' ? ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit plan</a>` : ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit my plan</a>`}</p>
+    <p><a class="btn secondary" href="/players/${id}/plan">Development plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a>${req.user.role === 'coach' ? ` &nbsp;<a class="btn secondary" href="/plans/${id}/edit">Edit plan</a>` : ''}</p>
     ${coachBar}${filterBar}${list}${pager}`, user));
 });
 
@@ -552,7 +558,7 @@ app.get('/players/:id/plan', requireLogin, async (req, res) => {
   if (!plan) {
     return res.send(page('Development plan', `${head}
       <p class="meta">No development plan has been written for ${esc(player.display_name)} yet.</p>
-      ${req.user.role === 'coach' ? `<p><a class="btn" href="/plans/${id}/edit">Write the plan</a></p>` : `<p><a class="btn" href="/plans/${id}/edit">Write my plan</a></p>`}
+      ${req.user.role === 'coach' ? `<p><a class="btn" href="/plans/${id}/edit">Write the plan</a></p>` : ''}
       <p><a href="/players/${id}">Back to clips</a></p>`, req.user));
   }
   const updatedLine = planRow.updated_at
@@ -560,7 +566,7 @@ app.get('/players/:id/plan', requireLogin, async (req, res) => {
     : '';
   const editBar = req.user.role === 'coach'
     ? `<p><a class="btn" href="/plans/${id}/edit">Edit plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`
-    : `<p><a class="btn" href="/plans/${id}/edit">Edit my plan</a> &nbsp;<a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`;
+    : `<p><a class="btn secondary" href="/players/${id}/plan.pdf">View plan PDF</a> &nbsp;<a class="btn secondary" href="/players/${id}">Back to clips</a></p>`;
   res.send(page('Development plan', `${head}${updatedLine}${editBar}${renderPlan(plan, player)}
     <p><a href="/players/${id}">Back to clips</a></p>`, req.user));
 });
@@ -595,9 +601,53 @@ app.get('/players/:id/plan.pdf', requireLogin, async (req, res) => {
   });
 });
 
-// ---- Edit a development plan. A coach may edit any plan; a player may
-// edit only their own plan (enforced by requireCoachOrPlanOwner). ----
-app.get('/plans/:id/edit', requireLogin, requireCoachOrPlanOwner, async (req, res) => {
+// ---- Local video file for a clip. Same privacy rule as the clips page:
+// a coach may fetch any player's clip video; a player may fetch only
+// their own. Files live in clips/ at the repo root, NOT under public/,
+// so they are never served without login. Express sendFile handles Range
+// requests, so the browser can seek. ----
+const CLIP_DIR = path.join(__dirname, 'clips');
+
+// A local clip file is a plain .mp4 basename already in clips/. No slashes
+// and no parent-directory games, so a stored file name can never escape
+// the clips folder. Returns the absolute path, or null when invalid.
+function resolveClipFile(name) {
+  if (!name) return null;
+  const base = String(name).trim();
+  if (!base || base !== path.basename(base) || !/\.mp4$/i.test(base)) return null;
+  return path.join(CLIP_DIR, base);
+}
+
+app.get('/clips/:id/video', requireLogin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(404).send('Clip not found.');
+  const clip = await db.prepare('SELECT * FROM clips WHERE id = ?').get(id);
+  if (!clip) return res.status(404).send('Clip not found.');
+  if (req.user.role === 'player' && clip.player_id !== req.user.id) {
+    return res.status(403).send('Not allowed.');
+  }
+  if (!clip.file) return res.status(404).send('This clip has no video file.');
+  const file = resolveClipFile(clip.file);
+  if (!file) return res.status(404).send('Clip file not found.');
+  res.sendFile(file, {
+    headers: {
+      'Content-Type': 'video/mp4',
+      'Content-Disposition': `inline; filename="${path.basename(file)}"`,
+    },
+  }, (err) => {
+    if (!err) return;
+    if (err.code === 'ENOENT') {
+      if (!res.headersSent) return res.status(404).send('Clip file not found.');
+      return;
+    }
+    console.log('Clip video send failed:', err.message);
+    if (!res.headersSent) return res.status(500).send('Could not open the clip video.');
+  });
+});
+
+// ---- Edit a development plan. Coaches only (Dec 9, 2026): a player can
+// view their own plan but cannot edit it. ----
+app.get('/plans/:id/edit', requireLogin, requireCoach, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) return res.status(404).send('Player not found.');
   const player = await getUserById(id);
@@ -636,7 +686,7 @@ app.get('/plans/:id/edit', requireLogin, requireCoachOrPlanOwner, async (req, re
     <p><a href="/players/${id}/plan">Back to plan</a></p>`, req.user));
 });
 
-app.post('/plans/:id/edit', requireLogin, requireCoachOrPlanOwner, checkCsrf, async (req, res) => {
+app.post('/plans/:id/edit', requireLogin, requireCoach, checkCsrf, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) return res.status(404).send('Player not found.');
   const player = await getUserById(id);
@@ -742,7 +792,7 @@ app.post('/coach/players/delete', requireLogin, requireCoach, checkCsrf, async (
 async function clipForm(req, res, clip, playerId, error) {
   const players = await listPlayers();
   const isEdit = !!clip;
-  const c = clip || { player_id: playerId || '', youtube_url: '', title: '', game_date: '', tag: 'good', note: '', coach_video_url: '' };
+  const c = clip || { player_id: playerId || '', youtube_url: '', file: '', title: '', game_date: '', tag: 'good', note: '', coach_video_url: '' };
   res.send(page(isEdit ? 'Edit clip' : 'Add a clip', `<h2>${isEdit ? 'Edit clip' : 'Add a clip'}</h2>
     ${error ? `<p class="error">${esc(error)}</p>` : ''}
     <form method="post" action="${isEdit ? `/coach/clips/${clip.id}/edit` : '/coach/clips'}" class="card">
@@ -750,7 +800,10 @@ async function clipForm(req, res, clip, playerId, error) {
       <label>Player</label>
       <select name="player_id">${players.map((p) => `<option value="${p.id}"${String(p.id) === String(c.player_id) ? ' selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select>
       <label>YouTube link (watch, youtu.be or embed link, or the 11-character video id)</label>
-      <input type="text" name="youtube_url" required value="${esc(c.youtube_url || (c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : ''))}">
+      <input type="text" name="youtube_url" value="${esc(c.youtube_url || (c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : ''))}">
+      <label>Local video file (optional, a file already in the portal's clips/ folder)</label>
+      <input type="text" name="file_name" value="${esc(c.file || '')}" placeholder="e.g. riopel-bad-gap-1.mp4">
+      <p class="meta">Either a YouTube link or a local file, not both. The file must already be in the clips/ folder before you add the clip.</p>
       <label>Title</label><input type="text" name="title" required value="${esc(c.title)}">
       <label>Game date</label><input type="date" name="game_date" value="${esc(c.game_date || '')}">
       <label>Tag</label><select name="tag">
@@ -770,7 +823,10 @@ app.get('/coach/clips/new', requireLogin, requireCoach, async (req, res) => {
 
 app.post('/coach/clips', requireLogin, requireCoach, checkCsrf, async (req, res) => {
   const playerId = parseInt(req.body.player_id, 10);
-  const youtubeId = parseYouTubeId(req.body.youtube_url);
+  const youtubeUrlRaw = String(req.body.youtube_url || '').trim();
+  const youtubeId = parseYouTubeId(youtubeUrlRaw);
+  const fileName = String(req.body.file_name || '').trim();
+  const filePath = resolveClipFile(fileName);
   const title = String(req.body.title || '').trim();
   const gameDate = String(req.body.game_date || '').trim() || null;
   const tag = req.body.tag === 'work' ? 'work' : 'good';
@@ -778,12 +834,20 @@ app.post('/coach/clips', requireLogin, requireCoach, checkCsrf, async (req, res)
   const coachVideo = parseCoachVideo(req.body.coach_video_url);
   const player = await getUserById(playerId);
   if (!player || player.role !== 'player') return clipForm(req, res, null, req.body.player_id, 'Pick a player.');
-  if (!youtubeId) return clipForm(req, res, null, req.body.player_id, 'That YouTube link did not work. Paste a youtube.com/watch, youtu.be or embed link.');
+  if (fileName && !filePath) return clipForm(req, res, null, req.body.player_id, 'That file name is not a plain .mp4 file name. Use just the file name, e.g. riopel-bad-gap-1.mp4.');
+  if (!youtubeId && !filePath) {
+    if (youtubeUrlRaw) return clipForm(req, res, null, req.body.player_id, 'That YouTube link did not work. Paste a youtube.com/watch, youtu.be or embed link.');
+    return clipForm(req, res, null, req.body.player_id, 'Give the clip a YouTube link or a local video file name.');
+  }
+  if (youtubeId && filePath) return clipForm(req, res, null, req.body.player_id, 'Give either a YouTube link or a local file, not both.');
+  if (filePath && !fs.existsSync(filePath)) return clipForm(req, res, null, req.body.player_id, `That file is not in the clips/ folder yet: ${fileName}. Place the file there first, then add the clip.`);
   if (!title) return clipForm(req, res, null, req.body.player_id, 'Give the clip a title.');
   if (req.body.coach_video_url && !coachVideo.url) return clipForm(req, res, null, req.body.player_id, 'That coach video link did not work. Paste a full YouTube or Loom link starting with https://.');
-  await db.prepare(`INSERT INTO clips (player_id, youtube_id, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(playerId, youtubeId, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, req.user.id);
+  // A local-file clip stores an empty youtube_id (older databases still
+  // require it) and the file name; a YouTube clip stores no file.
+  await db.prepare(`INSERT INTO clips (player_id, youtube_id, file, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(playerId, youtubeId || '', fileName || null, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, req.user.id);
   const detailParts = [title];
   if (note) detailParts.push('with a coach note');
   if (coachVideo.url) detailParts.push('with a coach video');
@@ -800,16 +864,29 @@ app.get('/coach/clips/:id/edit', requireLogin, requireCoach, async (req, res) =>
 app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (req, res) => {
   const clip = await db.prepare('SELECT * FROM clips WHERE id = ?').get(req.params.id);
   if (!clip) return res.status(404).send('Clip not found.');
-  const youtubeId = parseYouTubeId(req.body.youtube_url);
+  const youtubeUrlRaw = String(req.body.youtube_url || '').trim();
+  const youtubeId = parseYouTubeId(youtubeUrlRaw);
+  const fileName = String(req.body.file_name || '').trim();
+  const filePath = resolveClipFile(fileName);
   const title = String(req.body.title || '').trim();
   const gameDate = String(req.body.game_date || '').trim() || null;
   const tag = req.body.tag === 'work' ? 'work' : 'good';
   const note = String(req.body.note || '').trim();
   const coachVideo = parseCoachVideo(req.body.coach_video_url);
-  if (!youtubeId || !title) return clipForm(req, res, { ...clip, ...req.body }, clip.player_id, 'Check the YouTube link and the title.');
-  if (req.body.coach_video_url && !coachVideo.url) return clipForm(req, res, { ...clip, ...req.body }, clip.player_id, 'That coach video link did not work.');
-  await db.prepare('UPDATE clips SET youtube_id = ?, title = ?, game_date = ?, tag = ?, note = ?, coach_video_url = ?, coach_video_youtube_id = ? WHERE id = ?')
-    .run(youtubeId, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, clip.id);
+  // Re-render keeps what the coach typed: the form reads `file`, the post
+  // carries `file_name`, so map it across.
+  const again = (msg) => clipForm(req, res, { ...clip, ...req.body, file: req.body.file_name !== undefined ? req.body.file_name : clip.file }, clip.player_id, msg);
+  if (fileName && !filePath) return again('That file name is not a plain .mp4 file name. Use just the file name, e.g. riopel-bad-gap-1.mp4.');
+  if (!youtubeId && !filePath) {
+    if (youtubeUrlRaw) return again('That YouTube link did not work. Paste a youtube.com/watch, youtu.be or embed link.');
+    return again('Give the clip a YouTube link or a local video file name.');
+  }
+  if (youtubeId && filePath) return again('Give either a YouTube link or a local file, not both.');
+  if (filePath && !fs.existsSync(filePath)) return again(`That file is not in the clips/ folder yet: ${fileName}. Place the file there first, then save.`);
+  if (!title) return again('Give the clip a title.');
+  if (req.body.coach_video_url && !coachVideo.url) return again('That coach video link did not work.');
+  await db.prepare('UPDATE clips SET youtube_id = ?, file = ?, title = ?, game_date = ?, tag = ?, note = ?, coach_video_url = ?, coach_video_youtube_id = ? WHERE id = ?')
+    .run(youtubeId || '', fileName || null, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, clip.id);
   const player = await getUserById(clip.player_id);
   const changes = [];
   if (note !== (clip.note || '')) {
@@ -818,7 +895,7 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (
   if (coachVideo.url && !clip.coach_video_url) {
     changes.push({ action: 'coach video added', detail: title });
   }
-  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || youtubeId !== clip.youtube_id) {
+  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || (youtubeId || '') !== (clip.youtube_id || '') || (fileName || '') !== (clip.file || '')) {
     changes.push({ action: 'clip updated', detail: title });
   }
   await recordChanges(req.user, player, changes);

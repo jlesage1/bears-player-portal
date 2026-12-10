@@ -44,7 +44,7 @@ async function req(path, opts = {}) {
   });
   const text = await res.text();
   const setCookie = res.headers.get('set-cookie');
-  return { status: res.status, text, location: res.headers.get('location'), setCookie, contentType: res.headers.get('content-type') };
+  return { status: res.status, text, location: res.headers.get('location'), setCookie, contentType: res.headers.get('content-type'), contentRange: res.headers.get('content-range') };
 }
 function form(obj) {
   return new URLSearchParams(obj).toString();
@@ -185,30 +185,44 @@ const planIdentity = (playerId) => {
   r = await req(`/players/${RIOPEL}/plan`);
   check('player sees own development plan', r.status === 200 && r.text.includes('Offensive winger who drives the line'), `status ${r.status}`);
   check('plan page shows who last updated it and when', r.text.includes('Last updated by Jason LeSage on'), 'meta line present');
-  check('player plan page offers Edit my plan', r.text.includes('Edit my plan'), 'edit link present');
+  check('player plan page offers no edit link', !r.text.includes('Edit plan') && !r.text.includes('Edit my plan') && !r.text.includes('/plans/'), 'no edit link present');
   r = await req(`/players/${FORTIER}/plan`);
   check('other player plan denied (403)', r.status === 403, `status ${r.status}`);
   check('denied plan page leaks no other-player plan text', !r.text.includes('engine of the blue line'), 'no Fortier identity in body');
 
-  // 12. A player can edit their own plan, and the save sticks.
+  // 12. A player cannot edit their own plan (coaches only, Dec 9, 2026).
   r = await req(`/plans/${RIOPEL}/edit`);
-  check('player can open own plan edit form', r.status === 200 && r.text.includes('Edit plan'), `status ${r.status}`);
-  const riopelFields = formFromEditPage(r.text);
-  riopelFields.identity = 'TEST IDENTITY - player edited';
-  riopelFields._csrf = await csrfFrom(`/plans/${RIOPEL}/edit`);
+  check('player own plan edit form denied (403)', r.status === 403, `status ${r.status}`);
+  const riopelToken = await csrfFrom(`/players/${RIOPEL}/plan`).catch(() => null);
+  const riopelFields = { _csrf: riopelToken || 'x', kind: 'skater', identity: 'TEST IDENTITY - sneaky own-plan edit' };
   r = await req(`/plans/${RIOPEL}/edit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form(riopelFields),
   });
-  check('player plan edit posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${RIOPEL}/plan`), `status ${r.status}, loc ${r.location}`);
+  check('player own plan edit POST refused (403)', r.status === 403, `status ${r.status}`);
+  check('refused own-plan edit changed nothing', (planIdentity(RIOPEL) || '').includes('Offensive winger who drives the line'), 'Riopel identity intact');
+  // A coach can still edit Riopel's plan (keeps the activity-feed coverage).
+  await login('jason', pw.jason);
+  r = await req(`/plans/${RIOPEL}/edit`);
+  check('coach can open Riopel plan edit form', r.status === 200 && r.text.includes('Edit plan'), `status ${r.status}`);
+  const riopelEdit = formFromEditPage(r.text);
+  riopelEdit.identity = 'TEST IDENTITY - coach edited Riopel';
+  riopelEdit._csrf = await csrfFrom(`/plans/${RIOPEL}/edit`);
+  r = await req(`/plans/${RIOPEL}/edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form(riopelEdit),
+  });
+  check('coach Riopel plan edit posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${RIOPEL}/plan`), `status ${r.status}, loc ${r.location}`);
   r = await req(`/players/${RIOPEL}/plan`);
-  check('player plan edit saved and shows', r.text.includes('TEST IDENTITY - player edited'), 'edited identity present');
-  check('plan page now names the player as last updater', r.text.includes('Last updated by Marc-Antoine Riopel on'), 'updater is Riopel');
-  const playerPlanLog = db.prepare("SELECT COUNT(*) c FROM activity_log WHERE action = 'development plan updated' AND player_name = 'Marc-Antoine Riopel' AND actor_name = 'Marc-Antoine Riopel'").get().c;
-  check('player plan edit recorded in activity log', playerPlanLog >= 1, `${playerPlanLog} rows`);
+  check('coach Riopel plan edit saved and shows', r.text.includes('TEST IDENTITY - coach edited Riopel'), 'edited identity present');
+  check('coach Riopel plan page names Jason as last updater', r.text.includes('Last updated by Jason LeSage on'), 'updater is Jason');
+  const coachRiopelLog = db.prepare("SELECT COUNT(*) c FROM activity_log WHERE action = 'development plan updated' AND player_name = 'Marc-Antoine Riopel' AND actor_name = 'Jason LeSage'").get().c;
+  check('coach Riopel plan edit recorded in activity log', coachRiopelLog >= 1, `${coachRiopelLog} rows`);
 
   // 13. A player cannot edit another player's plan.
+  await login('riopel', pw.riopel);
   r = await req(`/plans/${FORTIER}/edit`);
   check('other player plan edit form denied (403)', r.status === 403, `status ${r.status}`);
   const fortierToken = await csrfFrom(`/players/${FORTIER}/plan`).catch(() => null);
@@ -292,6 +306,83 @@ const planIdentity = (playerId) => {
   check('plan page offers View plan PDF', r.text.includes('View plan PDF') && r.text.includes(`/players/${RIOPEL}/plan.pdf`), 'link present');
   r = await req(`/players/${RIOPEL}`);
   check('clips page offers View plan PDF', r.text.includes('View plan PDF') && r.text.includes(`/players/${RIOPEL}/plan.pdf`), 'link present');
+
+  // 19. Local video-file clips: coach any, player only their own, missing 404.
+  // The fixture clips/test-sample.mp4 (1s black 320x180 H.264) stands in
+  // for a real downloaded clip. A file clip stores an empty youtube_id.
+  await login('jason', pw.jason);
+  const fileToken = await csrfFrom(`/coach/clips/new?player=${RIOPEL}`);
+  r = await req('/coach/clips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ _csrf: fileToken, player_id: RIOPEL, youtube_url: '', file_name: 'test-sample.mp4', title: 'TEST FILE CLIP - local video', game_date: '2026-12-06', tag: 'work', note: 'local file test' }),
+  });
+  check('coach add file clip posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${RIOPEL}`), `status ${r.status}, loc ${r.location}`);
+  const fileClipId = db.prepare('SELECT id FROM clips WHERE title = ?').get('TEST FILE CLIP - local video').id;
+  const fileClipRow = db.prepare('SELECT youtube_id, file FROM clips WHERE id = ?').get(fileClipId);
+  check('file clip stores file name, empty youtube_id', fileClipRow.file === 'test-sample.mp4' && (fileClipRow.youtube_id || '') === '', `file=${fileClipRow.file}, yt=${fileClipRow.youtube_id}`);
+  r = await req(`/players/${RIOPEL}`);
+  check('file clip renders a video player', r.text.includes('<video') && r.text.includes(`/clips/${fileClipId}/video`), 'video tag present');
+  // Page 1 holds 6 clips: the new file clip plus 5 YouTube clips. Only the
+  // YouTube ones get a scout copy-link button, so there are 5 buttons, not
+  // 6. Count the button elements, not the label text: the page footer
+  // script also contains the label string once.
+  const copyBtns = (r.text.match(/class="btn secondary small copybtn"/g) || []).length;
+  check('file clip omits the scout copy link', copyBtns === 5, `${copyBtns} copy buttons`);
+  r = await req(`/clips/${fileClipId}/video`);
+  check('coach can stream a player video clip (200, video/mp4)', r.status === 200 && (r.contentType || '').includes('video/mp4'), `status ${r.status}, type ${r.contentType}`);
+  r = await req(`/clips/${fileClipId}/video`, { headers: { Range: 'bytes=0-99' } });
+  check('video stream supports range requests (206)', r.status === 206 && (r.contentRange || '').startsWith('bytes 0-99/'), `status ${r.status}, range ${r.contentRange}`);
+  await login('riopel', pw.riopel);
+  r = await req(`/clips/${fileClipId}/video`);
+  check('player can stream their own clip (200)', r.status === 200 && (r.contentType || '').includes('video/mp4'), `status ${r.status}`);
+  // Fortier file clip, then Riopel must be denied it.
+  await login('jason', pw.jason);
+  const fortierFileToken = await csrfFrom(`/coach/clips/new?player=${FORTIER}`);
+  r = await req('/coach/clips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ _csrf: fortierFileToken, player_id: FORTIER, youtube_url: '', file_name: 'test-sample.mp4', title: 'TEST FILE CLIP - Fortier', game_date: '2026-12-06', tag: 'good', note: '' }),
+  });
+  check('coach add second file clip posts cleanly', r.status === 302 && (r.location || '').includes(`/players/${FORTIER}`), `status ${r.status}`);
+  const fortierClipId = db.prepare('SELECT id FROM clips WHERE title = ?').get('TEST FILE CLIP - Fortier').id;
+  await login('riopel', pw.riopel);
+  r = await req(`/clips/${fortierClipId}/video`);
+  check('other player clip video denied (403)', r.status === 403, `status ${r.status}`);
+  check('denied clip video leaks no video bytes', !r.text.includes('ftyp'), 'no ftyp marker in body');
+  // Missing file: hide the fixture, fetch as coach, expect 404, restore.
+  await login('jason', pw.jason);
+  const fixture = 'clips/test-sample.mp4';
+  const fixtureHidden = 'clips/test-sample.mp4.hidden-test';
+  fs.renameSync(fixture, fixtureHidden);
+  try {
+    r = await req(`/clips/${fileClipId}/video`);
+    check('missing clip file returns 404', r.status === 404, `status ${r.status}`);
+    check('missing clip file returns no video bytes', !r.text.includes('ftyp'), 'no ftyp marker in body');
+  } finally {
+    fs.renameSync(fixtureHidden, fixture);
+  }
+  // A YouTube clip has no video file to stream.
+  const ytClipId = db.prepare("SELECT id FROM clips WHERE title = 'TEST CLIP - coach added'").get().id;
+  r = await req(`/clips/${ytClipId}/video`);
+  check('YouTube clip video route returns 404', r.status === 404, `status ${r.status}`);
+  // Bad file names are rejected at creation, nothing saved.
+  const badToken = await csrfFrom(`/coach/clips/new?player=${RIOPEL}`);
+  const clipsBefore = db.prepare('SELECT COUNT(*) c FROM clips').get().c;
+  r = await req('/coach/clips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ _csrf: badToken, player_id: RIOPEL, youtube_url: '', file_name: '../secret.mp4', title: 'bad file clip', tag: 'good', note: '' }),
+  });
+  const clipsAfter = db.prepare('SELECT COUNT(*) c FROM clips').get().c;
+  check('path-traversal file name rejected, nothing saved', r.status === 200 && r.text.includes('not a plain') && clipsBefore === clipsAfter, `status ${r.status}`);
+  const missingToken = await csrfFrom(`/coach/clips/new?player=${RIOPEL}`);
+  r = await req('/coach/clips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ _csrf: missingToken, player_id: RIOPEL, youtube_url: '', file_name: 'not-in-folder.mp4', title: 'missing file clip', tag: 'good', note: '' }),
+  });
+  check('file not in clips folder rejected', r.status === 200 && r.text.includes('not in the clips/ folder'), `status ${r.status}`);
 
   // 10. Logout ends the session.
   r = await req('/logout');
