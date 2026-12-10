@@ -21,6 +21,16 @@ services:
         sync: false
       - key: TURSO_AUTH_TOKEN
         sync: false
+      # Direct video upload (optional; coaches upload an MP4 in the portal
+      # and the server pushes it into clips/ via the GitHub Contents API).
+      # GITHUB_TOKEN is a GitHub token with contents:write on this repo.
+      # RENDER_DEPLOY_HOOK is the service's deploy-hook URL, fired after a
+      # successful push so the new file is served. Without GITHUB_TOKEN the
+      # upload box is refused with a plain message; YouTube links still work.
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: RENDER_DEPLOY_HOOK
+        sync: false
       # Email notifications (optional; see README.md). Leave unset until an
       # email account is ready. Without them, no email is sent and the
       # activity log is the only record. SendGrid (HTTPS API) is preferred
