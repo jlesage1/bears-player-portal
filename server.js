@@ -13,6 +13,15 @@
 //       SMTP_USER, SMTP_PASS, SMTP_FROM, PORTAL_URL.
 //       Without SMTP set, change notifications are recorded in the activity
 //       log only and no email is sent.
+//       Direct video upload (optional): GITHUB_TOKEN — a GitHub token with
+//       contents:write on this repo, stored once as a Render env var. The
+//       portal server uses it to push an uploaded MP4 into clips/ via the
+//       GitHub Contents API. Coaches never see it or type it. Without it,
+//       the upload box is refused with a plain message and YouTube links
+//       still work. RENDER_DEPLOY_HOOK — a Render deploy-hook URL; after a
+//       successful push the portal fires it so the new file is served after
+//       the deploy finishes (about 1-2 minutes). Without it, no deploy is
+//       triggered and the clip waits for the next deploy.
 
 const path = require('node:path');
 const fs = require('node:fs');
@@ -20,6 +29,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const { openDb } = require('./db');
 const { notifyChange } = require('./email');
 
@@ -197,7 +207,7 @@ const CSS = `
   .btn.danger { background: #111; color: #fff; }
   .btn.small { padding: 6px 10px; font-size: 13px; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
-  input[type=text], input[type=password], input[type=date], select, textarea { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #b9c2cc; border-radius: 8px; }
+  input[type=text], input[type=password], input[type=date], input[type=file], select, textarea { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #b9c2cc; border-radius: 8px; }
   textarea { min-height: 90px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .player-list a { display: block; background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; color: #111; text-decoration: none; font-weight: 600; }
@@ -562,7 +572,8 @@ const PAGE_SIZE = 6;
   const coachBar = req.user.role === 'coach' ? `
     <p><a class="btn" href="/coach/clips/new?player=${player.id}">Add a clip for ${esc(player.display_name)}</a>
     &nbsp;<a class="btn secondary" href="/dashboard">All players</a></p>` : '';
-  const msg = req.query.clip ? '<p class="ok">Clip added.</p>'
+  const msg = req.query.uploaded ? '<p class="ok">Clip uploaded. It will be ready to watch in a couple of minutes while the site updates.</p>'
+    : req.query.clip ? '<p class="ok">Clip added.</p>'
     : req.query.clipdeleted ? '<p class="ok">Clip deleted.</p>'
     : req.query.clipedited ? '<p class="ok">Clip updated.</p>' : '';
   const list = pageClips.length
@@ -823,14 +834,129 @@ app.post('/coach/players/delete', requireLogin, requireCoach, checkCsrf, async (
   res.redirect('/dashboard?removed=1');
 });
 
+// ---- Direct video upload (Dec 9, 2026). A coach picks an MP4 in the Add
+// a clip form and the portal pushes it into the GitHub repo itself, so no
+// YouTube step and no manual GitHub step is needed. The GitHub key lives
+// ONLY as a server env var (GITHUB_TOKEN); coaches never see it, never
+// type it and never get a code for it. Without the key the upload is
+// refused with a plain message and YouTube links still work. After a push
+// the portal fires the Render deploy hook (RENDER_DEPLOY_HOOK, if set) so
+// the new file is served after the deploy finishes, about 1-2 minutes. ----
+const GITHUB_API_BASE = process.env.GITHUB_API_BASE || 'https://api.github.com';
+const GITHUB_REPO = 'jlesage1/bears-player-portal';
+const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+const clipUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: UPLOAD_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    const okName = /\.mp4$/i.test(file.originalname || '');
+    const okType = file.mimetype === 'video/mp4' || file.mimetype === 'application/octet-stream';
+    if (okName && okType) return cb(null, true);
+    cb(Object.assign(new Error('not an mp4'), { code: 'INVALID_FILE_TYPE' }));
+  },
+});
+
+// Runs multer first so a multipart form is parsed (req.body and req.file)
+// before the CSRF check. Multer errors do not fail the request; they are
+// stashed on req.uploadError and the route re-renders the form with a
+// plain message.
+function handleClipUpload(req, res, next) {
+  clipUpload.single('video_file')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      req.uploadError = 'That video is bigger than 50 MB. InStat downloads are usually a few MB, so try downloading the clip again at 720p.';
+    } else if (err.code === 'INVALID_FILE_TYPE') {
+      req.uploadError = 'That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.';
+    } else {
+      console.log('Clip upload failed:', err.message);
+      req.uploadError = 'The video upload did not work. Please try again.';
+    }
+    next();
+  });
+}
+
+// Safe file name for an uploaded clip: lastname-tag-YYYYMMDD-HHMMSS.mp4,
+// lowercase, letters/digits/hyphens only. The date comes from the game
+// date when one was given, otherwise today. The time is UTC.
+function makeUploadFileName(player, tag, gameDate) {
+  const last = String(player.display_name || '').trim().split(/\s+/).pop() || 'player';
+  const slug = last.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'player';
+  const datePart = gameDate && /^\d{4}-\d{2}-\d{2}$/.test(gameDate)
+    ? gameDate.replace(/-/g, '')
+    : new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const now = new Date();
+  const timePart = [now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()]
+    .map((n) => String(n).padStart(2, '0')).join('');
+  return `${slug}-${tag === 'work' ? 'work' : 'good'}-${datePart}-${timePart}.mp4`;
+}
+
+// An MP4 starts with a 4-byte box size followed by "ftyp". Rejects a
+// renamed .mov/.webm/text file that happens to end in .mp4.
+function looksLikeMp4(buffer) {
+  return Buffer.isBuffer(buffer) && buffer.length >= 12
+    && buffer.subarray(4, 8).toString('latin1') === 'ftyp';
+}
+
+// Push one file into the repo with the GitHub Contents API. Returns
+// { ok: true } or { ok: false, status, error }. Never throws.
+// GITHUB_API_BASE is overridable for tests (a local mock server).
+async function pushFileToGitHub(fileName, buffer) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) return { ok: false, status: 0, error: 'not configured' };
+  const url = `${GITHUB_API_BASE}/repos/${GITHUB_REPO}/contents/clips/${encodeURIComponent(fileName)}`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'bears-player-portal',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: `Add clip ${fileName}`, content: buffer.toString('base64'), branch: 'main' }),
+    });
+  } catch (e) {
+    return { ok: false, status: 0, error: 'network' };
+  }
+  if (res.ok) return { ok: true, status: res.status };
+  let detail = '';
+  try { const j = await res.json(); detail = j.message || ''; } catch (e) { /* not JSON */ }
+  return { ok: false, status: res.status, error: detail };
+}
+
+function githubPushErrorMessage(push) {
+  if (push.status === 401 || push.status === 403) {
+    return 'GitHub did not accept the portal upload key. Ask the portal admin to check the key, or use a YouTube link for now.';
+  }
+  if (push.status === 422) {
+    return 'A clip with that file name already exists. Please try the upload again.';
+  }
+  if (push.error === 'network') {
+    return 'Could not reach GitHub to save the video. Check your connection and try again.';
+  }
+  return 'GitHub did not accept the video upload. Please try again, or use a YouTube link for now.';
+}
+
+// Fire the Render deploy hook so the new clip file is served after the
+// deploy finishes. Fire-and-forget: it never blocks or fails a save.
+function triggerRenderDeploy() {
+  const hook = process.env.RENDER_DEPLOY_HOOK;
+  if (!hook) return;
+  fetch(hook, { method: 'POST' }).catch((e) => console.log('Render deploy hook failed:', e.message));
+}
+
 // ---- Coach: add / edit / delete clips ----
 async function clipForm(req, res, clip, playerId, error) {
   const players = await listPlayers();
   const isEdit = !!clip;
+  const uploadsReady = !!process.env.GITHUB_TOKEN;
   const c = clip || { player_id: playerId || '', youtube_url: '', file: '', title: '', game_date: '', tag: 'good', note: '', coach_video_url: '' };
   res.send(page(isEdit ? 'Edit clip' : 'Add a clip', `<h2>${isEdit ? 'Edit clip' : 'Add a clip'}</h2>
     ${error ? `<p class="error">${esc(error)}</p>` : ''}
-    <form method="post" action="${isEdit ? `/coach/clips/${clip.id}/edit` : '/coach/clips'}" class="card">
+    <form method="post" action="${isEdit ? `/coach/clips/${clip.id}/edit` : '/coach/clips'}" class="card" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
       <label>Player</label>
       <select name="player_id">${players.map((p) => `<option value="${p.id}"${String(p.id) === String(c.player_id) ? ' selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select>
@@ -838,7 +964,12 @@ async function clipForm(req, res, clip, playerId, error) {
       <input type="text" name="youtube_url" value="${esc(c.youtube_url || (c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : ''))}">
       <label>Local video file (optional, a file already in the portal's clips/ folder)</label>
       <input type="text" name="file_name" value="${esc(c.file || '')}" placeholder="e.g. riopel-bad-gap-1.mp4">
-      <p class="meta">Either a YouTube link or a local file, not both. The file must already be in the clips/ folder before you add the clip.</p>
+      <label>Upload a video file (MP4, up to 50 MB)</label>
+      <input type="file" name="video_file" accept="video/mp4,.mp4">
+      ${uploadsReady
+        ? '<p class="meta">Upload the .mp4 file you downloaded from InStat. It goes straight into the portal, no YouTube needed. The clip is ready to watch a couple of minutes after you add it, while the site updates.</p>'
+        : '<p class="meta">Video upload is not set up yet, so this box will not work until the portal admin adds the upload key. YouTube links still work.</p>'}
+      <p class="meta">Give a YouTube link, a local file name, or upload a video file, not more than one.</p>
       <label>Title</label><input type="text" name="title" required value="${esc(c.title)}">
       <label>Game date</label><input type="date" name="game_date" value="${esc(c.game_date || '')}">
       <label>Tag</label><select name="tag">
@@ -856,12 +987,14 @@ app.get('/coach/clips/new', requireLogin, requireCoach, async (req, res) => {
   await clipForm(req, res, null, req.query.player || '');
 });
 
-app.post('/coach/clips', requireLogin, requireCoach, checkCsrf, async (req, res) => {
+app.post('/coach/clips', requireLogin, requireCoach, handleClipUpload, checkCsrf, async (req, res) => {
+  if (req.uploadError) return clipForm(req, res, null, req.body.player_id, req.uploadError);
   const playerId = parseInt(req.body.player_id, 10);
   const youtubeUrlRaw = String(req.body.youtube_url || '').trim();
   const youtubeId = parseYouTubeId(youtubeUrlRaw);
   const fileName = String(req.body.file_name || '').trim();
   const filePath = resolveClipFile(fileName);
+  const uploaded = req.file || null;
   const title = String(req.body.title || '').trim();
   const gameDate = String(req.body.game_date || '').trim() || null;
   const tag = req.body.tag === 'work' ? 'work' : 'good';
@@ -870,23 +1003,41 @@ app.post('/coach/clips', requireLogin, requireCoach, checkCsrf, async (req, res)
   const player = await getUserById(playerId);
   if (!player || player.role !== 'player') return clipForm(req, res, null, req.body.player_id, 'Pick a player.');
   if (fileName && !filePath) return clipForm(req, res, null, req.body.player_id, 'That file name is not a plain .mp4 file name. Use just the file name, e.g. riopel-bad-gap-1.mp4.');
-  if (!youtubeId && !filePath) {
+  const sources = (youtubeId ? 1 : 0) + (filePath ? 1 : 0) + (uploaded ? 1 : 0);
+  if (sources === 0) {
     if (youtubeUrlRaw) return clipForm(req, res, null, req.body.player_id, 'That YouTube link did not work. Paste a youtube.com/watch, youtu.be or embed link.');
-    return clipForm(req, res, null, req.body.player_id, 'Give the clip a YouTube link or a local video file name.');
+    return clipForm(req, res, null, req.body.player_id, 'Give the clip a YouTube link, a local video file name, or upload a video file.');
   }
-  if (youtubeId && filePath) return clipForm(req, res, null, req.body.player_id, 'Give either a YouTube link or a local file, not both.');
+  if (sources > 1) return clipForm(req, res, null, req.body.player_id, 'Give a YouTube link, a local file, or an uploaded video, not more than one.');
   if (filePath && !fs.existsSync(filePath)) return clipForm(req, res, null, req.body.player_id, `That file is not in the clips/ folder yet: ${fileName}. Place the file there first, then add the clip.`);
   if (!title) return clipForm(req, res, null, req.body.player_id, 'Give the clip a title.');
   if (req.body.coach_video_url && !coachVideo.url) return clipForm(req, res, null, req.body.player_id, 'That coach video link did not work. Paste a full YouTube or Loom link starting with https://.');
+  // An uploaded file is pushed to GitHub now, so the clip record points at
+  // a file that will exist after the next deploy. Nothing is saved when the
+  // push fails.
+  let storedFileName = fileName || null;
+  let storedYoutubeId = youtubeId || '';
+  if (uploaded) {
+    if (!looksLikeMp4(uploaded.buffer)) return clipForm(req, res, null, req.body.player_id, 'That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.');
+    if (!process.env.GITHUB_TOKEN) return clipForm(req, res, null, req.body.player_id, 'Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
+    storedFileName = makeUploadFileName(player, tag, gameDate);
+    const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
+    if (!push.ok) return clipForm(req, res, null, req.body.player_id, githubPushErrorMessage(push));
+    storedYoutubeId = '';
+  }
   // A local-file clip stores an empty youtube_id (older databases still
   // require it) and the file name; a YouTube clip stores no file.
   await db.prepare(`INSERT INTO clips (player_id, youtube_id, file, title, game_date, tag, note, coach_video_url, coach_video_youtube_id, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(playerId, youtubeId || '', fileName || null, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, req.user.id);
+    .run(playerId, storedYoutubeId, storedFileName, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, req.user.id);
   const detailParts = [title];
   if (note) detailParts.push('with a coach note');
   if (coachVideo.url) detailParts.push('with a coach video');
   await recordChanges(req.user, player, [{ action: 'clip added', detail: detailParts.join(' ') }]);
+  if (uploaded) {
+    triggerRenderDeploy();
+    return res.redirect(`/players/${playerId}?clip=1&uploaded=1`);
+  }
   res.redirect(`/players/${playerId}?clip=1`);
 });
 
@@ -896,13 +1047,15 @@ app.get('/coach/clips/:id/edit', requireLogin, requireCoach, async (req, res) =>
   await clipForm(req, res, clip, clip.player_id);
 });
 
-app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (req, res) => {
+app.post('/coach/clips/:id/edit', requireLogin, requireCoach, handleClipUpload, checkCsrf, async (req, res) => {
   const clip = await db.prepare('SELECT * FROM clips WHERE id = ?').get(req.params.id);
   if (!clip) return res.status(404).send('Clip not found.');
+  const player = await getUserById(clip.player_id);
   const youtubeUrlRaw = String(req.body.youtube_url || '').trim();
   const youtubeId = parseYouTubeId(youtubeUrlRaw);
   const fileName = String(req.body.file_name || '').trim();
   const filePath = resolveClipFile(fileName);
+  const uploaded = req.file || null;
   const title = String(req.body.title || '').trim();
   const gameDate = String(req.body.game_date || '').trim() || null;
   const tag = req.body.tag === 'work' ? 'work' : 'good';
@@ -911,18 +1064,29 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (
   // Re-render keeps what the coach typed: the form reads `file`, the post
   // carries `file_name`, so map it across.
   const again = (msg) => clipForm(req, res, { ...clip, ...req.body, file: req.body.file_name !== undefined ? req.body.file_name : clip.file }, clip.player_id, msg);
+  if (req.uploadError) return again(req.uploadError);
   if (fileName && !filePath) return again('That file name is not a plain .mp4 file name. Use just the file name, e.g. riopel-bad-gap-1.mp4.');
-  if (!youtubeId && !filePath) {
+  const sources = (youtubeId ? 1 : 0) + (filePath ? 1 : 0) + (uploaded ? 1 : 0);
+  if (sources === 0) {
     if (youtubeUrlRaw) return again('That YouTube link did not work. Paste a youtube.com/watch, youtu.be or embed link.');
-    return again('Give the clip a YouTube link or a local video file name.');
+    return again('Give the clip a YouTube link, a local video file name, or upload a video file.');
   }
-  if (youtubeId && filePath) return again('Give either a YouTube link or a local file, not both.');
+  if (sources > 1) return again('Give a YouTube link, a local file, or an uploaded video, not more than one.');
   if (filePath && !fs.existsSync(filePath)) return again(`That file is not in the clips/ folder yet: ${fileName}. Place the file there first, then save.`);
   if (!title) return again('Give the clip a title.');
   if (req.body.coach_video_url && !coachVideo.url) return again('That coach video link did not work.');
+  let storedFileName = fileName || null;
+  let storedYoutubeId = youtubeId || '';
+  if (uploaded) {
+    if (!looksLikeMp4(uploaded.buffer)) return again('That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.');
+    if (!process.env.GITHUB_TOKEN) return again('Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
+    storedFileName = makeUploadFileName(player, tag, gameDate);
+    const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
+    if (!push.ok) return again(githubPushErrorMessage(push));
+    storedYoutubeId = '';
+  }
   await db.prepare('UPDATE clips SET youtube_id = ?, file = ?, title = ?, game_date = ?, tag = ?, note = ?, coach_video_url = ?, coach_video_youtube_id = ? WHERE id = ?')
-    .run(youtubeId || '', fileName || null, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, clip.id);
-  const player = await getUserById(clip.player_id);
+    .run(storedYoutubeId, storedFileName, title, gameDate, tag, note, coachVideo.url, coachVideo.youtubeId, clip.id);
   const changes = [];
   if (note !== (clip.note || '')) {
     changes.push({ action: (clip.note || '') === '' ? 'note added' : 'note updated', detail: title });
@@ -930,10 +1094,14 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, checkCsrf, async (
   if (coachVideo.url && !clip.coach_video_url) {
     changes.push({ action: 'coach video added', detail: title });
   }
-  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || (youtubeId || '') !== (clip.youtube_id || '') || (fileName || '') !== (clip.file || '')) {
+  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || (storedYoutubeId || '') !== (clip.youtube_id || '') || (storedFileName || '') !== (clip.file || '')) {
     changes.push({ action: 'clip updated', detail: title });
   }
   await recordChanges(req.user, player, changes);
+  if (uploaded) {
+    triggerRenderDeploy();
+    return res.redirect(`/players/${clip.player_id}?clipedited=1&uploaded=1`);
+  }
   res.redirect(`/players/${clip.player_id}?clipedited=1`);
 });
 
@@ -963,4 +1131,4 @@ if (require.main === module) {
   main().catch((err) => { console.error('Failed to start:', err); process.exit(1); });
 }
 
-module.exports = { app, parseYouTubeId };
+module.exports = { app, parseYouTubeId, pushFileToGitHub, makeUploadFileName };
