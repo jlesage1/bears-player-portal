@@ -947,10 +947,10 @@ app.post('/coach/players/delete', requireLogin, requireCoach, checkCsrf, async (
 // R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 // (aliases R2_BUCKET_NAME, R2_ENDPOINT also honoured).
 function r2Config() {
-  const accountId = process.env.R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY || '';
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.R2_SECRET_KEY || '';
-  const bucket = process.env.R2_BUCKET || process.env.R2_BUCKET_NAME || 'bears-portal-videos';
+  const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY || '').trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.R2_SECRET_KEY || '').trim();
+  const bucket = (process.env.R2_BUCKET || process.env.R2_BUCKET_NAME || 'bears-portal-videos').trim();
   const endpoint = (process.env.R2_ENDPOINT || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '')).replace(/\/$/, '');
   if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) return null;
   return { endpoint, accessKeyId, secretAccessKey, bucket };
