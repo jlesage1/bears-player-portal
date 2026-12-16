@@ -1209,7 +1209,7 @@ app.post('/coach/clips', requireLogin, requireCoach, handleClipUpload, checkCsrf
     storedFileName = makeUploadFileName(player, tag, gameDate);
     if (r2Configured()) {
       const push = await r2PutObject(storedFileName, uploaded.buffer);
-      if (!push.ok) return clipForm(req, res, null, req.body.player_id, 'Video storage did not accept the upload. Please try again.');
+      if (!push.ok) return clipForm(req, res, null, req.body.player_id, `Video storage did not accept the upload (${push.status} ${String(push.error||'').replace(/<[^>]+>/g,' ').slice(0,200)}). Please try again.`);
       storedFileName = 'r2:' + storedFileName;
     } else {
       if (!process.env.GITHUB_TOKEN) return clipForm(req, res, null, req.body.player_id, 'Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
@@ -1279,7 +1279,7 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, handleClipUpload, 
     storedFileName = baseName;
     if (r2Configured()) {
       const push = await r2PutObject(storedFileName, uploaded.buffer);
-      if (!push.ok) return again('Video storage did not accept the upload. Please try again.');
+      if (!push.ok) return again(`Video storage did not accept the upload (${push.status} ${String(push.error||'').replace(/<[^>]+>/g,' ').slice(0,200)}). Please try again.`);
       storedFileName = 'r2:' + storedFileName;
     } else {
       if (!process.env.GITHUB_TOKEN) return again('Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
