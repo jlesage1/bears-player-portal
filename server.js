@@ -995,7 +995,7 @@ async function r2PutObject(key, buffer) {
     });
     if (res.ok) return { ok: true, status: res.status };
     let detail = ''; try { detail = (await res.text()).slice(0, 300); } catch (e) {}
-    return { ok: false, status: res.status, error: detail };
+    return { ok: false, status: res.status, error: detail + ` [host=${new URL(cfg.endpoint).host} path=${new URL(cfg.endpoint).pathname} bucket=${cfg.bucket} keylen=${cfg.accessKeyId.length} secretlen=${cfg.secretAccessKey.length}]` };
   } catch (e) { return { ok: false, status: 0, error: 'network' }; }
 }
 function r2PresignedGetUrl(key, expiresSeconds) {
@@ -1111,7 +1111,7 @@ async function pushFileToGitHub(fileName, buffer) {
   if (res.ok) return { ok: true, status: res.status };
   let detail = '';
   try { const j = await res.json(); detail = j.message || ''; } catch (e) { /* not JSON */ }
-  return { ok: false, status: res.status, error: detail };
+  return { ok: false, status: res.status, error: detail + ` [host=${new URL(cfg.endpoint).host} path=${new URL(cfg.endpoint).pathname} bucket=${cfg.bucket} keylen=${cfg.accessKeyId.length} secretlen=${cfg.secretAccessKey.length}]` };
 }
 
 function githubPushErrorMessage(push) {
