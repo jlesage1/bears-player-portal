@@ -45,6 +45,46 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 // Team logo and other static assets (Bears logo lives in public/).
 app.use('/public', express.static(path.join(__dirname, 'public')));
+// ---- PWA: installable app shell. Only static icons/manifest/offline page are
+// cached by the service worker; private pages, plans and videos never are.
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json').json({
+    name: 'Smiths Falls Bears Player Portal', short_name: 'Bears Portal',
+    description: 'Private Smiths Falls Bears player development portal',
+    start_url: '/', scope: '/', display: 'standalone', orientation: 'portrait',
+    background_color: '#111111', theme_color: '#111111',
+    icons: [
+      { src: '/public/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/public/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/public/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  });
+});
+app.get('/offline', (req, res) => {
+  res.type('html').send('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline | Bears Portal</title><style>body{background:#111;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:48px 20px}img{width:140px}h1{color:#ffd400}</style></head><body><img src="/public/icon-192.png" alt="Bears logo"><h1>You are offline</h1><p>Reconnect to the internet, then reopen the Bears Portal. Your clips and plan need a connection.</p></body></html>');
+});
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript').set('Service-Worker-Allowed', '/').send(`
+const CACHE = 'bears-portal-shell-v1';
+const SHELL = ['/offline', '/manifest.webmanifest', '/public/icon-192.png', '/public/icon-512.png', '/public/icon-maskable-512.png', '/public/apple-touch-icon.png', '/public/bears-logo.png'];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  // Static shell assets only: cache-first. Everything else (pages, plans,
+  // clip videos, API) goes to the network and is never stored on the device.
+  if (SHELL.includes(url.pathname)) {
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
+    return;
+  }
+  if (e.request.mode === 'navigate') {
+    e.respondWith(fetch(e.request).catch(() => caches.match('/offline')));
+  }
+});
+`);
+});
+
 app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-only-secret-change-me-in-production',
   resave: false,
@@ -263,6 +303,13 @@ function page(title, body, user) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111111">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/public/icon-192.png">
+<link rel="apple-touch-icon" href="/public/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bears Portal">
 <title>${esc(title)} | Bears Player Portal</title><style>${CSS}</style></head>
 <body><header><div class="inner"><h1><img src="/public/bears-logo.png" class="logo" alt="Smiths Falls Bears logo">SMITHS FALLS BEARS &middot; PLAYER PORTAL</h1>${nav}</div></header>
 <main>${body}</main><footer>Private team portal. Do not share your login.</footer>
@@ -275,6 +322,37 @@ function page(title, body, user) {
       else { prompt('Copy this link:', link); }
     });
   });
+</script>
+<div id="installbar" hidden style="position:fixed;left:12px;right:12px;bottom:12px;background:#ffd400;color:#111;border-radius:12px;padding:14px 16px;box-shadow:0 4px 20px rgba(0,0,0,.5);z-index:50">
+  <strong>Get the Bears Portal app</strong>
+  <p id="installtext" style="margin:6px 0 10px">Install it on your home screen for one-tap access.</p>
+  <button id="installbtn" class="btn" type="button">Install app</button>
+  <button id="installclose" class="btn" type="button" style="background:#111;color:#fff">Not now</button>
+</div>
+<script>
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function(){}); }
+  (function () {
+    var bar = document.getElementById('installbar');
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (standalone || localStorage.getItem('bears-install-dismissed')) return;
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; bar.hidden = false; });
+    var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIOS) {
+      document.getElementById('installtext').textContent = 'Tap the Share button, then "Add to Home Screen" for one-tap access.';
+      document.getElementById('installbtn').hidden = true;
+      bar.hidden = false;
+    }
+    document.getElementById('installbtn').addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function () { bar.hidden = true; deferred = null; });
+    });
+    document.getElementById('installclose').addEventListener('click', function () {
+      bar.hidden = true;
+      try { localStorage.setItem('bears-install-dismissed', '1'); } catch (e) {}
+    });
+  })();
 </script></body></html>`;
 }
 
