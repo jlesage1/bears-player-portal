@@ -959,13 +959,14 @@ function r2Configured() { return !!r2Config(); }
 function sha256hex(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function hmac(key, data) { return crypto.createHmac('sha256', key).update(data).digest(); }
 // AWS SigV4 signing for R2's S3-compatible API, no SDK dependency.
-function r2Sign(cfg, method, key, payloadHash, extraHeaders, query) {
+function r2Sign(cfg, method, key, payloadHash, extraHeaders, query, presignDate) {
   const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const amzDate = presignDate || now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const dateStamp = amzDate.slice(0, 8);
   const host = new URL(cfg.endpoint).host;
   const canonicalUri = '/' + cfg.bucket + '/' + key.split('/').map(encodeURIComponent).join('/');
-  const headers = { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...(extraHeaders || {}) };
+  // Presigned URLs sign only the host header; the date travels in the query.
+  const headers = presignDate ? { host } : { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...(extraHeaders || {}) };
   const signedHeaders = Object.keys(headers).sort().join(';');
   const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join('');
   const canonicalQuery = query ? Object.keys(query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`).join('&') : '';
@@ -1012,11 +1013,7 @@ function r2PresignedGetUrl(key, expiresSeconds) {
     'X-Amz-Expires': String(expiresSeconds || 3600),
     'X-Amz-SignedHeaders': 'host',
   };
-  const sig = r2Sign(cfg, 'GET', key, 'UNSIGNED-PAYLOAD', {}, query);
-  // r2Sign recomputes its own date; rebuild query with the signed date so
-  // credential scope and signature always match.
-  query['X-Amz-Date'] = sig.amzDate;
-  query['X-Amz-Credential'] = `${cfg.accessKeyId}/${sig.scope}`;
+  const sig = r2Sign(cfg, 'GET', key, 'UNSIGNED-PAYLOAD', {}, query, amzDate);
   const qs = Object.keys(query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`).join('&');
   return `${cfg.endpoint}${sig.canonicalUri}?${qs}&X-Amz-Signature=${sig.signature}`;
 }
