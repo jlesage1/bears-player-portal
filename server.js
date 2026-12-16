@@ -772,6 +772,11 @@ app.get('/clips/:id/video', requireLogin, async (req, res) => {
     return res.status(403).send('Not allowed.');
   }
   if (!clip.file) return res.status(404).send('This clip has no video file.');
+  if (String(clip.file).startsWith('r2:')) {
+    const url = r2PresignedGetUrl(String(clip.file).slice(3), 3600);
+    if (!url) return res.status(503).send('Video storage is not configured.');
+    return res.redirect(302, url);
+  }
   const file = resolveClipFile(clip.file);
   if (!file) return res.status(404).send('Clip file not found.');
   res.sendFile(file, {
@@ -933,6 +938,89 @@ app.post('/coach/players/delete', requireLogin, requireCoach, checkCsrf, async (
   res.redirect('/dashboard?removed=1');
 });
 
+
+// ---- Cloudflare R2 video storage (Dec 15, 2026). When R2 env vars are set
+// on Render, uploaded MP4s go to the R2 bucket (full quality, no 50 MB
+// GitHub limit, no redeploy wait) and playback redirects to a short-lived
+// signed URL, so only a logged-in player/coach who passed the privacy
+// check above ever gets a playable link. Env names accepted:
+// R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+// (aliases R2_BUCKET_NAME, R2_ENDPOINT also honoured).
+function r2Config() {
+  const accountId = process.env.R2_ACCOUNT_ID || '';
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY || '';
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.R2_SECRET_KEY || '';
+  const bucket = process.env.R2_BUCKET || process.env.R2_BUCKET_NAME || 'bears-portal-videos';
+  const endpoint = (process.env.R2_ENDPOINT || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '')).replace(/\/$/, '');
+  if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) return null;
+  return { endpoint, accessKeyId, secretAccessKey, bucket };
+}
+function r2Configured() { return !!r2Config(); }
+function sha256hex(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
+function hmac(key, data) { return crypto.createHmac('sha256', key).update(data).digest(); }
+// AWS SigV4 signing for R2's S3-compatible API, no SDK dependency.
+function r2Sign(cfg, method, key, payloadHash, extraHeaders, query) {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const host = new URL(cfg.endpoint).host;
+  const canonicalUri = '/' + cfg.bucket + '/' + key.split('/').map(encodeURIComponent).join('/');
+  const headers = { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...(extraHeaders || {}) };
+  const signedHeaders = Object.keys(headers).sort().join(';');
+  const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join('');
+  const canonicalQuery = query ? Object.keys(query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`).join('&') : '';
+  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = `${dateStamp}/auto/s3/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256hex(canonicalRequest)].join('\n');
+  let k = hmac('AWS4' + cfg.secretAccessKey, dateStamp);
+  k = hmac(k, 'auto'); k = hmac(k, 's3'); k = hmac(k, 'aws4_request');
+  const signature = crypto.createHmac('sha256', k).update(stringToSign).digest('hex');
+  return { amzDate, dateStamp, scope, signedHeaders, signature, canonicalUri, host };
+}
+async function r2PutObject(key, buffer) {
+  const cfg = r2Config();
+  if (!cfg) return { ok: false, status: 0, error: 'not configured' };
+  const payloadHash = sha256hex(buffer);
+  const sig = r2Sign(cfg, 'PUT', key, payloadHash, { 'content-type': 'video/mp4' });
+  try {
+    const res = await fetch(cfg.endpoint + sig.canonicalUri, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'video/mp4',
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': sig.amzDate,
+        Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${sig.scope}, SignedHeaders=${sig.signedHeaders}, Signature=${sig.signature}`,
+      },
+      body: buffer,
+    });
+    if (res.ok) return { ok: true, status: res.status };
+    let detail = ''; try { detail = (await res.text()).slice(0, 300); } catch (e) {}
+    return { ok: false, status: res.status, error: detail };
+  } catch (e) { return { ok: false, status: 0, error: 'network' }; }
+}
+function r2PresignedGetUrl(key, expiresSeconds) {
+  const cfg = r2Config();
+  if (!cfg) return null;
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const scope = `${dateStamp}/auto/s3/aws4_request`;
+  const query = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${cfg.accessKeyId}/${scope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(expiresSeconds || 3600),
+    'X-Amz-SignedHeaders': 'host',
+  };
+  const sig = r2Sign(cfg, 'GET', key, 'UNSIGNED-PAYLOAD', {}, query);
+  // r2Sign recomputes its own date; rebuild query with the signed date so
+  // credential scope and signature always match.
+  query['X-Amz-Date'] = sig.amzDate;
+  query['X-Amz-Credential'] = `${cfg.accessKeyId}/${sig.scope}`;
+  const qs = Object.keys(query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`).join('&');
+  return `${cfg.endpoint}${sig.canonicalUri}?${qs}&X-Amz-Signature=${sig.signature}`;
+}
+
 // ---- Direct video upload (Dec 9, 2026). A coach picks an MP4 in the Add
 // a clip form and the portal pushes it into the GitHub repo itself, so no
 // YouTube step and no manual GitHub step is needed. The GitHub key lives
@@ -943,7 +1031,7 @@ app.post('/coach/players/delete', requireLogin, requireCoach, checkCsrf, async (
 // the new file is served after the deploy finishes, about 1-2 minutes. ----
 const GITHUB_API_BASE = process.env.GITHUB_API_BASE || 'https://api.github.com';
 const GITHUB_REPO = 'jlesage1/bears-player-portal';
-const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+const UPLOAD_MAX_BYTES = (process.env.R2_ACCESS_KEY_ID ? 250 : 50) * 1024 * 1024;
 
 const clipUpload = multer({
   storage: multer.memoryStorage(),
@@ -964,7 +1052,7 @@ function handleClipUpload(req, res, next) {
   clipUpload.single('video_file')(req, res, (err) => {
     if (!err) return next();
     if (err.code === 'LIMIT_FILE_SIZE') {
-      req.uploadError = 'That video is bigger than 50 MB. InStat downloads are usually a few MB, so try downloading the clip again at 720p.';
+      req.uploadError = `That video is bigger than ${Math.round(UPLOAD_MAX_BYTES / 1048576)} MB. Try downloading the clip again at 720p.`;
     } else if (err.code === 'INVALID_FILE_TYPE') {
       req.uploadError = 'That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.';
     } else {
@@ -1051,7 +1139,7 @@ function triggerRenderDeploy() {
 async function clipForm(req, res, clip, playerId, error) {
   const players = await listPlayers();
   const isEdit = !!clip;
-  const uploadsReady = !!process.env.GITHUB_TOKEN;
+  const uploadsReady = r2Configured() || !!process.env.GITHUB_TOKEN;
   const c = clip || { player_id: playerId || '', youtube_url: '', file: '', title: '', game_date: '', tag: 'good', note: '', coach_video_url: '' };
   res.send(page(isEdit ? 'Edit clip' : 'Add a clip', `<h2>${isEdit ? 'Edit clip' : 'Add a clip'}</h2>
     ${error ? `<p class="error">${esc(error)}</p>` : ''}
@@ -1063,7 +1151,7 @@ async function clipForm(req, res, clip, playerId, error) {
       <input type="text" name="youtube_url" value="${esc(c.youtube_url || (c.youtube_id ? 'https://www.youtube.com/watch?v=' + c.youtube_id : ''))}">
       <label>Local video file (optional, a file already in the portal's clips/ folder)</label>
       <input type="text" name="file_name" value="${esc(c.file || '')}" placeholder="e.g. riopel-bad-gap-1.mp4">
-      <label>Upload a video file (MP4, up to 50 MB)</label>
+      <label>Upload a video file (MP4, up to ${Math.round(UPLOAD_MAX_BYTES / 1048576)} MB)</label>
       <input type="file" name="video_file" accept="video/mp4,.mp4">
       ${uploadsReady
         ? '<p class="meta">Upload the .mp4 file you downloaded from InStat. It goes straight into the portal, no YouTube needed. The clip is ready to watch a couple of minutes after you add it, while the site updates.</p>'
@@ -1118,10 +1206,16 @@ app.post('/coach/clips', requireLogin, requireCoach, handleClipUpload, checkCsrf
   let storedYoutubeId = youtubeId || '';
   if (uploaded) {
     if (!looksLikeMp4(uploaded.buffer)) return clipForm(req, res, null, req.body.player_id, 'That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.');
-    if (!process.env.GITHUB_TOKEN) return clipForm(req, res, null, req.body.player_id, 'Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
     storedFileName = makeUploadFileName(player, tag, gameDate);
-    const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
-    if (!push.ok) return clipForm(req, res, null, req.body.player_id, githubPushErrorMessage(push));
+    if (r2Configured()) {
+      const push = await r2PutObject(storedFileName, uploaded.buffer);
+      if (!push.ok) return clipForm(req, res, null, req.body.player_id, 'Video storage did not accept the upload. Please try again.');
+      storedFileName = 'r2:' + storedFileName;
+    } else {
+      if (!process.env.GITHUB_TOKEN) return clipForm(req, res, null, req.body.player_id, 'Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
+      const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
+      if (!push.ok) return clipForm(req, res, null, req.body.player_id, githubPushErrorMessage(push));
+    }
     storedYoutubeId = '';
   }
   // A local-file clip stores an empty youtube_id (older databases still
@@ -1134,7 +1228,7 @@ app.post('/coach/clips', requireLogin, requireCoach, handleClipUpload, checkCsrf
   if (coachVideo.url) detailParts.push('with a coach video');
   await recordChanges(req.user, player, [{ action: 'clip added', detail: detailParts.join(' ') }]);
   if (uploaded) {
-    triggerRenderDeploy();
+    if (!String(storedFileName || '').startsWith('r2:')) triggerRenderDeploy();
     return res.redirect(`/players/${playerId}?clip=1&uploaded=1`);
   }
   res.redirect(`/players/${playerId}?clip=1`);
@@ -1178,10 +1272,20 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, handleClipUpload, 
   let storedYoutubeId = youtubeId || '';
   if (uploaded) {
     if (!looksLikeMp4(uploaded.buffer)) return again('That file is not an MP4 video. Upload the .mp4 file you downloaded from InStat.');
-    if (!process.env.GITHUB_TOKEN) return again('Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
-    storedFileName = makeUploadFileName(player, tag, gameDate);
-    const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
-    if (!push.ok) return again(githubPushErrorMessage(push));
+    // Keep the existing file name on a re-upload (storage migration), so
+    // the clip identity does not change; new uploads get a fresh name.
+    const baseName = clip.file && String(clip.file).startsWith('r2:') ? String(clip.file).slice(3)
+      : (clip.file && /^[^/]+\.mp4$/i.test(clip.file) ? clip.file : makeUploadFileName(player, tag, gameDate));
+    storedFileName = baseName;
+    if (r2Configured()) {
+      const push = await r2PutObject(storedFileName, uploaded.buffer);
+      if (!push.ok) return again('Video storage did not accept the upload. Please try again.');
+      storedFileName = 'r2:' + storedFileName;
+    } else {
+      if (!process.env.GITHUB_TOKEN) return again('Video upload is not set up yet. Ask the portal admin to add the upload key, or use a YouTube link for now.');
+      const push = await pushFileToGitHub(storedFileName, uploaded.buffer);
+      if (!push.ok) return again(githubPushErrorMessage(push));
+    }
     storedYoutubeId = '';
   }
   await db.prepare('UPDATE clips SET youtube_id = ?, file = ?, title = ?, game_date = ?, tag = ?, note = ?, coach_video_url = ?, coach_video_youtube_id = ? WHERE id = ?')
@@ -1193,12 +1297,12 @@ app.post('/coach/clips/:id/edit', requireLogin, requireCoach, handleClipUpload, 
   if (coachVideo.url && !clip.coach_video_url) {
     changes.push({ action: 'coach video added', detail: title });
   }
-  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || (storedYoutubeId || '') !== (clip.youtube_id || '') || (storedFileName || '') !== (clip.file || '')) {
+  if (title !== clip.title || tag !== clip.tag || (gameDate || '') !== (clip.game_date || '') || (storedYoutubeId || '') !== (clip.youtube_id || '')) {
     changes.push({ action: 'clip updated', detail: title });
   }
   await recordChanges(req.user, player, changes);
   if (uploaded) {
-    triggerRenderDeploy();
+    if (!String(storedFileName || '').startsWith('r2:')) triggerRenderDeploy();
     return res.redirect(`/players/${clip.player_id}?clipedited=1&uploaded=1`);
   }
   res.redirect(`/players/${clip.player_id}?clipedited=1`);
