@@ -184,12 +184,17 @@ function checkCsrf(req, res, next) {
 
 const CSS = `
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f2f4f7; color: #1a1a1a; }
-  header { background: #111; color: #fff; padding: 14px 16px; }
-  header .inner { max-width: 760px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; display: flex; align-items: center; gap: 10px; }
-  header h1 .logo { height: 38px; width: auto; }
-  header a { color: #ffd400; text-decoration: none; font-size: 14px; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f2f4f7; color: #1a1a1a; overflow-wrap: break-word; }
+  img, video, iframe { max-width: 100%; }
+  header { background: #111; color: #fff; padding: 12px 16px; }
+  header .inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  header h1 .logo { height: 38px; width: auto; flex: none; }
+  header a { color: #ffd400; text-decoration: none; font-size: 15px; }
+  header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  header nav .who { color: #fff; font-size: 14px; }
+  header nav a { display: inline-flex; align-items: center; min-height: 44px; }
   main { max-width: 760px; margin: 0 auto; padding: 16px; }
   h2 { font-size: 20px; margin: 6px 0 12px; }
   h3 { font-size: 16px; margin: 20px 0 8px; }
@@ -202,12 +207,12 @@ const CSS = `
   .badge.example { background: #e3e3e3; color: #333; }
   .meta { color: #555; font-size: 13px; margin: 8px 0; }
   .note { white-space: pre-wrap; margin: 8px 0; line-height: 1.45; }
-  .btn { display: inline-block; background: #ffd400; color: #111; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; text-decoration: none; font-weight: 600; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; background: #ffd400; color: #111; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer; text-decoration: none; font-weight: 600; text-align: center; }
   .btn.secondary { background: #e7ebef; color: #111; }
   .btn.danger { background: #111; color: #fff; }
-  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .btn.small { min-height: 40px; padding: 8px 12px; font-size: 14px; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
-  input[type=text], input[type=password], input[type=date], input[type=file], select, textarea { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #b9c2cc; border-radius: 8px; }
+  input[type=text], input[type=password], input[type=date], input[type=file], select, textarea { width: 100%; min-height: 48px; padding: 10px; font-size: 16px; border: 1px solid #b9c2cc; border-radius: 8px; background: #fff; }
   textarea { min-height: 90px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .player-list a { display: block; background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; color: #111; text-decoration: none; font-weight: 600; }
@@ -232,16 +237,32 @@ const CSS = `
   ul.tight li { margin: 4px 0; line-height: 1.45; }
   .player-row { display: flex; gap: 8px; align-items: stretch; margin: 0 0 8px; }
   .player-row > a:first-child { flex: 1; margin: 0; }
-  .player-row .planlink { display: flex; align-items: center; background: #111; color: #ffd400; border-radius: 10px; padding: 12px 14px; text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .player-row .planlink { display: flex; align-items: center; min-height: 48px; background: #111; color: #ffd400; border-radius: 10px; padding: 12px 14px; text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
+  @media (max-width: 600px) {
+    header { padding: 10px 14px; }
+    header .inner { flex-direction: column; align-items: stretch; gap: 2px; }
+    header h1 { font-size: 16px; }
+    header h1 .logo { height: 32px; }
+    header nav { gap: 0 18px; }
+    header nav .who { flex-basis: 100%; padding-top: 4px; }
+    main { padding: 14px 12px; }
+    .card { padding: 12px; }
+    .row > .btn, .row > form { flex: 1 1 auto; }
+    .row > form .btn { width: 100%; }
+    .filters select { flex-basis: 100%; min-width: 0; }
+    .player-list a { min-height: 48px; display: flex; align-items: center; }
+    .stattable th, .stattable td { padding: 8px; font-size: 13px; }
+    .pager { gap: 10px; }
+  }
 `;
 
 function page(title, body, user) {
   const nav = user
-    ? `<span>${esc(user.display_name)} (${esc(user.role)})</span>
-       <span><a href="/">Home</a> &nbsp; <a href="/account/password">Change password</a> &nbsp; <a href="/logout">Log out</a></span>`
+    ? `<nav><span class="who">${esc(user.display_name)} (${esc(user.role)})</span><a href="/">Home</a><a href="/account/password">Change password</a><a href="/logout">Log out</a></nav>`
     : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
 <title>${esc(title)} | Bears Player Portal</title><style>${CSS}</style></head>
 <body><header><div class="inner"><h1><img src="/public/bears-logo.png" class="logo" alt="Smiths Falls Bears logo">SMITHS FALLS BEARS &middot; PLAYER PORTAL</h1>${nav}</div></header>
 <main>${body}</main><footer>Private team portal. Do not share your login.</footer>
@@ -268,7 +289,7 @@ function clipCard(clip, user) {
   const isFile = !!(clip.file && String(clip.file).trim());
   const watchUrl = isFile ? null : `https://www.youtube.com/watch?v=${clip.youtube_id}`;
   const playerHtml = isFile
-    ? `<div class="video"><video controls preload="metadata" src="/clips/${clip.id}/video" title="${esc(clip.title)}"></video></div>`
+    ? `<div class="video"><video controls playsinline preload="metadata" src="/clips/${clip.id}/video" title="${esc(clip.title)}"></video></div>`
     : `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(clip.youtube_id)}" allowfullscreen title="${esc(clip.title)}"></iframe></div>`;
   let coachVideo = '';
   if (clip.coach_video_url) {
