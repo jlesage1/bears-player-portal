@@ -1376,7 +1376,7 @@ app.post('/coach/clips/:id/delete', requireLogin, requireCoach, checkCsrf, async
 // see the link. Files live in the same private R2 bucket under coach-docs/
 // (local data/coach-docs/ when R2 is not configured, e.g. tests), served
 // only after the coach check. No emails are sent for these uploads. ----
-const COACH_DOC_CATEGORIES = ['Report', 'Dossier', 'Graph', 'Chart', 'Document', 'Stats', 'Pre-scout', 'Other'];
+const COACH_DOC_CATEGORIES = ['Post-game Reports', 'Season Summary & Shooting', 'Team Analytics', 'Special Teams', 'Goaltending', 'Shift Length & Battles', 'Coaching & Practice', 'Player Dossiers', 'Player Stats & Comparisons', 'Pre-scouts', 'League Stats', 'Report', 'Dossier', 'Graph', 'Chart', 'Document', 'Stats', 'Other'];
 const COACH_DOC_TYPES = {
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.doc': 'application/msword',
@@ -1427,7 +1427,12 @@ async function coachDocsPage(req, res, error) {
     .some((v) => String(v || '').toLowerCase().includes(q)));
   const msg = req.query.added ? '<p class="ok">Document uploaded. Only coaches can see it.</p>'
     : req.query.deleted ? '<p class="ok">Document deleted.</p>' : '';
-  const cards = docs.length ? docs.map((d) => `<div class="card">
+  docs.sort((a, b) => (COACH_DOC_CATEGORIES.indexOf(a.category) - COACH_DOC_CATEGORIES.indexOf(b.category)) || String(a.title).localeCompare(String(b.title)));
+  let lastCat = '';
+  const cards = docs.length ? docs.map((d) => {
+      const head = d.category !== lastCat ? `<h3>${esc(d.category)} (${docs.filter((x) => x.category === d.category).length})</h3>` : '';
+      lastCat = d.category;
+      return head + `<div class="card">
       <h3 style="margin-top:0">${esc(d.title)}</h3>
       <div><span class="badge good">${esc(d.category)}</span>${d.team ? `<span class="badge work">${esc(d.team)}</span>` : ''}</div>
       ${d.description ? `<p class="note">${esc(d.description)}</p>` : ''}
@@ -1440,7 +1445,7 @@ async function coachDocsPage(req, res, error) {
           <button class="btn danger small" type="submit">Delete</button>
         </form>
       </div>
-    </div>`).join('')
+    </div>`; }).join('')
     : '<div class="card"><p class="note">No coach documents yet. Upload the first report, dossier, graph, chart or stats file above.</p></div>';
   res.status(error ? 400 : 200).send(page('Coach Docs', `<h2>Coach Docs</h2>
     <p class="meta">Coaches only. Players cannot see this page or these files. Upload reports, dossiers, graphs, charts, documents and stats about our team or another team.</p>
