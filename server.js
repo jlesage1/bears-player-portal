@@ -331,7 +331,7 @@ const CSS = `
 
 function page(title, body, user) {
   const nav = user
-    ? `<nav><span class="who">${esc(user.display_name)} (${esc(user.role)})</span><a href="/">Home</a><a href="/account/password">Change password</a><a href="/logout">Log out</a></nav>`
+    ? `<nav><span class="who">${esc(user.display_name)} (${esc(user.role)})</span><a href="/">Home</a>${user.role === 'coach' ? '<a href="/coach/documents">Coach Docs</a>' : ''}<a href="/account/password">Change password</a><a href="/logout">Log out</a></nav>`
     : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -621,6 +621,7 @@ app.get('/dashboard', requireLogin, requireCoach, async (req, res) => {
     return `<div class="player-row"><a href="/players/${p.id}">${esc(p.display_name)}${p.number ? ' #' + esc(p.number) : ''} <span>&middot; ${clips} clip${clips === 1 ? '' : 's'}</span></a><a class="planlink" href="/players/${p.id}/plan">Dev Plan</a></div>`;
   }))).join('');
   res.send(page('Coaches', `<h2>Players (${players.length})</h2>${msg}
+    <p><a class="btn" href="/coach/documents">Coach Docs</a></p>
     <div class="player-list">${rows}</div>
     ${feed}
     <p><a class="btn" href="/coach/players/new">Add a player</a></p>
@@ -1011,16 +1012,17 @@ function r2Sign(cfg, method, key, payloadHash, extraHeaders, query, presignDate)
   const signature = crypto.createHmac('sha256', k).update(stringToSign).digest('hex');
   return { amzDate, dateStamp, scope, signedHeaders, signature, canonicalUri, host };
 }
-async function r2PutObject(key, buffer) {
+async function r2PutObject(key, buffer, contentType) {
   const cfg = r2Config();
   if (!cfg) return { ok: false, status: 0, error: 'not configured' };
+  const type = contentType || 'video/mp4';
   const payloadHash = sha256hex(buffer);
-  const sig = r2Sign(cfg, 'PUT', key, payloadHash, { 'content-type': 'video/mp4' });
+  const sig = r2Sign(cfg, 'PUT', key, payloadHash, { 'content-type': type });
   try {
     const res = await fetch(cfg.endpoint + sig.canonicalUri, {
       method: 'PUT',
       headers: {
-        'Content-Type': 'video/mp4',
+        'Content-Type': type,
         'x-amz-content-sha256': payloadHash,
         'x-amz-date': sig.amzDate,
         Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${sig.scope}, SignedHeaders=${sig.signedHeaders}, Signature=${sig.signature}`,
@@ -1032,7 +1034,24 @@ async function r2PutObject(key, buffer) {
     return { ok: false, status: res.status, error: detail };
   } catch (e) { return { ok: false, status: 0, error: 'network' }; }
 }
-function r2PresignedGetUrl(key, expiresSeconds) {
+async function r2DeleteObject(key) {
+  const cfg = r2Config();
+  if (!cfg) return { ok: false, status: 0, error: 'not configured' };
+  const payloadHash = sha256hex('');
+  const sig = r2Sign(cfg, 'DELETE', key, payloadHash, {});
+  try {
+    const res = await fetch(cfg.endpoint + sig.canonicalUri, {
+      method: 'DELETE',
+      headers: {
+        'x-amz-content-sha256': payloadHash,
+        'x-amz-date': sig.amzDate,
+        Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${sig.scope}, SignedHeaders=${sig.signedHeaders}, Signature=${sig.signature}`,
+      },
+    });
+    return { ok: res.ok || res.status === 404, status: res.status };
+  } catch (e) { return { ok: false, status: 0, error: 'network' }; }
+}
+function r2PresignedGetUrl(key, expiresSeconds, downloadName) {
   const cfg = r2Config();
   if (!cfg) return null;
   const now = new Date();
@@ -1046,6 +1065,10 @@ function r2PresignedGetUrl(key, expiresSeconds) {
     'X-Amz-Expires': String(expiresSeconds || 3600),
     'X-Amz-SignedHeaders': 'host',
   };
+  if (downloadName) {
+    const safe = String(downloadName).replace(/["\\\r\n]/g, '_');
+    query['response-content-disposition'] = `attachment; filename="${safe}"`;
+  }
   const sig = r2Sign(cfg, 'GET', key, 'UNSIGNED-PAYLOAD', {}, query, amzDate);
   const qs = Object.keys(query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`).join('&');
   return `${cfg.endpoint}${sig.canonicalUri}?${qs}&X-Amz-Signature=${sig.signature}`;
@@ -1345,6 +1368,163 @@ app.post('/coach/clips/:id/delete', requireLogin, requireCoach, checkCsrf, async
   const player = await getUserById(clip.player_id);
   await recordChanges(req.user, player, [{ action: 'clip deleted', detail: clip.title }]);
   res.redirect(`/players/${clip.player_id}?clipdeleted=1`);
+});
+
+// ---- Coach documents (Dec 16, 2026). Reports, dossiers, graphs, charts,
+// documents and stats about our team or another team. COACHES ONLY: every
+// route below is requireLogin + requireCoach, players get 403 and never
+// see the link. Files live in the same private R2 bucket under coach-docs/
+// (local data/coach-docs/ when R2 is not configured, e.g. tests), served
+// only after the coach check. No emails are sent for these uploads. ----
+const COACH_DOC_CATEGORIES = ['Report', 'Dossier', 'Graph', 'Chart', 'Document', 'Stats', 'Pre-scout', 'Other'];
+const COACH_DOC_TYPES = {
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.gif': 'image/gif', '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.csv': 'text/csv', '.txt': 'text/plain', '.md': 'text/markdown',
+  '.mp4': 'video/mp4', '.mov': 'video/quicktime',
+};
+const COACH_DOC_MAX_BYTES = 100 * 1024 * 1024;
+const coachDocUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: COACH_DOC_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(String(file.originalname || '')).toLowerCase();
+    if (COACH_DOC_TYPES[ext]) return cb(null, true);
+    cb(Object.assign(new Error('bad type'), { code: 'INVALID_FILE_TYPE' }));
+  },
+});
+function handleCoachDocUpload(req, res, next) {
+  coachDocUpload.single('doc_file')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') req.uploadError = 'That file is bigger than 100 MB.';
+    else if (err.code === 'INVALID_FILE_TYPE') req.uploadError = 'That file type is not allowed. Upload a PDF, image, Word, Excel, PowerPoint, CSV, text or video file.';
+    else { console.log('Coach doc upload failed:', err.message); req.uploadError = 'The upload did not work. Please try again.'; }
+    next();
+  });
+}
+function coachDocLocalDir() {
+  const dir = path.join(__dirname, 'data', 'coach-docs');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function formatBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return v + ' B';
+  if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+  return (v / (1024 * 1024)).toFixed(1) + ' MB';
+}
+async function coachDocsPage(req, res, error) {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const cat = String(req.query.category || '').trim();
+  let docs = await db.prepare('SELECT * FROM coach_documents ORDER BY created_at DESC, id DESC').all();
+  if (cat) docs = docs.filter((d) => d.category === cat);
+  if (q) docs = docs.filter((d) => [d.title, d.team, d.description, d.file_name, d.category]
+    .some((v) => String(v || '').toLowerCase().includes(q)));
+  const msg = req.query.added ? '<p class="ok">Document uploaded. Only coaches can see it.</p>'
+    : req.query.deleted ? '<p class="ok">Document deleted.</p>' : '';
+  const cards = docs.length ? docs.map((d) => `<div class="card">
+      <h3 style="margin-top:0">${esc(d.title)}</h3>
+      <div><span class="badge good">${esc(d.category)}</span>${d.team ? `<span class="badge work">${esc(d.team)}</span>` : ''}</div>
+      ${d.description ? `<p class="note">${esc(d.description)}</p>` : ''}
+      <p class="meta">${esc(d.file_name)} &middot; ${formatBytes(d.size_bytes)} &middot; Uploaded by ${esc(d.uploaded_by_name || 'a coach')} &middot; ${esc(String(d.created_at).slice(0, 10))}</p>
+      <div class="row">
+        <a class="btn small" href="/coach/documents/${d.id}/view" target="_blank" rel="noopener">View</a>
+        <a class="btn secondary small" href="/coach/documents/${d.id}/download">Download</a>
+        <form method="post" action="/coach/documents/${d.id}/delete" onsubmit="return confirm('Delete this document for all coaches?');" style="display:inline">
+          <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
+          <button class="btn danger small" type="submit">Delete</button>
+        </form>
+      </div>
+    </div>`).join('')
+    : '<div class="card"><p class="note">No coach documents yet. Upload the first report, dossier, graph, chart or stats file above.</p></div>';
+  res.status(error ? 400 : 200).send(page('Coach Docs', `<h2>Coach Docs</h2>
+    <p class="meta">Coaches only. Players cannot see this page or these files. Upload reports, dossiers, graphs, charts, documents and stats about our team or another team.</p>
+    ${msg}${error ? `<p class="error">${esc(error)}</p>` : ''}
+    <form method="post" action="/coach/documents" enctype="multipart/form-data" class="card">
+      <input type="hidden" name="_csrf" value="${esc(csrfToken(req))}">
+      <label>File (PDF, image, Word, Excel, PowerPoint, CSV, text or video, up to 100 MB)</label>
+      <input type="file" name="doc_file" required>
+      <label>Title (leave blank to use the file name)</label>
+      <input type="text" name="title" placeholder="e.g. Strengths and weaknesses, season vs last 5">
+      <label>Category</label>
+      <select name="category">${COACH_DOC_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('')}</select>
+      <label>Team (ours or the other team)</label>
+      <input type="text" name="team" placeholder="e.g. Smiths Falls Bears, or Rockland Nationals">
+      <label>Notes for the other coaches (optional)</label>
+      <textarea name="description"></textarea>
+      <p><button class="btn" type="submit">Upload document</button></p>
+    </form>
+    <form method="get" action="/coach/documents" class="filters"><div class="row">
+      <input type="text" name="q" value="${esc(req.query.q || '')}" placeholder="Search title, team or notes" style="flex:2;min-width:180px">
+      <select name="category"><option value="">All categories</option>${COACH_DOC_CATEGORIES.map((c) => `<option value="${c}"${cat === c ? ' selected' : ''}>${c}</option>`).join('')}</select>
+      <button class="btn secondary" type="submit">Search</button>
+    </div></form>
+    <h3>Documents (${docs.length})</h3>
+    ${cards}`, { ...req.user, csrf: csrfToken(req) }));
+}
+app.get('/coach/documents', requireLogin, requireCoach, async (req, res) => {
+  await coachDocsPage(req, res, null);
+});
+app.post('/coach/documents', requireLogin, requireCoach, handleCoachDocUpload, checkCsrf, async (req, res) => {
+  if (req.uploadError) return coachDocsPage(req, res, req.uploadError);
+  if (!req.file) return coachDocsPage(req, res, 'Pick a file to upload.');
+  const ext = path.extname(String(req.file.originalname || '')).toLowerCase();
+  const contentType = COACH_DOC_TYPES[ext];
+  if (!contentType) return coachDocsPage(req, res, 'That file type is not allowed.');
+  const fileName = path.basename(String(req.file.originalname || 'document' + ext)).slice(0, 180);
+  const title = String(req.body.title || '').trim().slice(0, 200) || fileName.replace(/\.[^.]+$/, '');
+  const category = COACH_DOC_CATEGORIES.includes(String(req.body.category || '')) ? String(req.body.category) : 'Document';
+  const team = String(req.body.team || '').trim().slice(0, 120);
+  const description = String(req.body.description || '').trim().slice(0, 2000);
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'document';
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const key = `coach-docs/${stamp}-${crypto.randomBytes(4).toString('hex')}-${slug}${ext}`;
+  if (r2Configured()) {
+    const push = await r2PutObject(key, req.file.buffer, contentType);
+    if (!push.ok) return coachDocsPage(req, res, `Storage did not accept the upload (${push.status}). Please try again.`);
+  } else {
+    fs.writeFileSync(path.join(coachDocLocalDir(), path.basename(key)), req.file.buffer);
+  }
+  await db.prepare('INSERT INTO coach_documents (title, category, team, description, file_name, storage_key, content_type, size_bytes, uploaded_by, uploaded_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(title, category, team, description, fileName, key, contentType, req.file.size, req.user.id, req.user.display_name);
+  // Deliberately no recordChanges/notifyChange: no emails for coach docs.
+  res.redirect('/coach/documents?added=1');
+});
+async function serveCoachDocument(req, res, download) {
+  const doc = await db.prepare('SELECT * FROM coach_documents WHERE id = ?').get(parseInt(req.params.id, 10));
+  if (!doc) return res.status(404).send(page('Not found', '<p>That document does not exist.</p>', req.user));
+  if (r2Configured()) {
+    const url = r2PresignedGetUrl(doc.storage_key, 3600, download ? doc.file_name : null);
+    if (!url) return res.status(500).send('Storage is not configured.');
+    return res.redirect(url);
+  }
+  const filePath = path.join(coachDocLocalDir(), path.basename(doc.storage_key));
+  if (!fs.existsSync(filePath)) return res.status(404).send('That file is missing from storage.');
+  res.type(doc.content_type);
+  if (download) return res.download(filePath, doc.file_name);
+  return res.sendFile(filePath);
+}
+app.get('/coach/documents/:id/view', requireLogin, requireCoach, async (req, res) => {
+  await serveCoachDocument(req, res, false);
+});
+app.get('/coach/documents/:id/download', requireLogin, requireCoach, async (req, res) => {
+  await serveCoachDocument(req, res, true);
+});
+app.post('/coach/documents/:id/delete', requireLogin, requireCoach, checkCsrf, async (req, res) => {
+  const doc = await db.prepare('SELECT * FROM coach_documents WHERE id = ?').get(parseInt(req.params.id, 10));
+  if (!doc) return res.status(404).send('Document not found.');
+  if (r2Configured()) {
+    await r2DeleteObject(doc.storage_key);
+  } else {
+    try { fs.unlinkSync(path.join(coachDocLocalDir(), path.basename(doc.storage_key))); } catch (e) {}
+  }
+  await db.prepare('DELETE FROM coach_documents WHERE id = ?').run(doc.id);
+  res.redirect('/coach/documents?deleted=1');
 });
 
 // Backwards-compat redirect for the old dashboard clip flag.
