@@ -356,7 +356,30 @@ function page(title, body, user) {
     });
   });
 </script>
-<div id="installbar" hidden style="position:fixed;left:12px;right:12px;bottom:12px;background:linear-gradient(180deg,#fff36b,#ffd400 55%,#d9ae00);color:#111;border:1px solid rgba(255,255,255,.65);border-radius:22px;padding:18px;box-shadow:0 8px 0 #7a5c00,0 30px 65px rgba(0,0,0,.78),0 0 42px rgba(255,212,0,.28),inset 0 2px 0 rgba(255,255,255,.9);z-index:50">
+<audio id="bearstheme" src="/public/bears-theme.mp3?v=1" loop preload="none"></audio>
+<button id="musicbtn" type="button" aria-label="Toggle portal music" style="position:fixed;right:12px;bottom:12px;z-index:60;width:auto;min-height:48px;padding:11px 17px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:linear-gradient(180deg,#fff36b,#ffd400 55%,#b98c00);color:#111;font-weight:950;box-shadow:0 6px 0 #7a5c00,0 16px 32px rgba(0,0,0,.65),0 0 26px rgba(255,212,0,.28);cursor:pointer">&#9835; Music</button>
+<script>
+  (function () {
+    var audio = document.getElementById('bearstheme');
+    var btn = document.getElementById('musicbtn');
+    var muted = false;
+    try { muted = localStorage.getItem('bears-music-muted') === '1'; } catch (e) {}
+    audio.volume = 0.55;
+    function label() { btn.innerHTML = muted ? '&#9835; Music off' : (audio.paused ? '&#9835; Music' : '&#9835; Music on'); }
+    function start() { if (!muted && audio.paused) { audio.play().then(label).catch(function(){}); } }
+    document.addEventListener('pointerdown', function (e) { if (e.target !== btn) start(); }, { passive: true });
+    document.addEventListener('keydown', start);
+    btn.addEventListener('click', function () {
+      if (muted) { muted = false; try { localStorage.setItem('bears-music-muted','0'); } catch(e){} start(); }
+      else if (!audio.paused) { muted = true; audio.pause(); try { localStorage.setItem('bears-music-muted','1'); } catch(e){} }
+      else { start(); }
+      label();
+    });
+    document.addEventListener('play', function (e) { if (e.target && e.target.tagName === 'VIDEO') { audio.pause(); label(); } }, true);
+    label();
+  })();
+</script>
+<div id="installbar" hidden style="position:fixed;left:12px;right:12px;bottom:76px;background:linear-gradient(180deg,#fff36b,#ffd400 55%,#d9ae00);color:#111;border:1px solid rgba(255,255,255,.65);border-radius:22px;padding:18px;box-shadow:0 8px 0 #7a5c00,0 30px 65px rgba(0,0,0,.78),0 0 42px rgba(255,212,0,.28),inset 0 2px 0 rgba(255,255,255,.9);z-index:50">
   <strong>Get the Bears Portal app</strong>
   <p id="installtext" style="margin:6px 0 10px">Install it on your home screen for one-tap access.</p>
   <button id="installbtn" class="btn" type="button">Install app</button>
