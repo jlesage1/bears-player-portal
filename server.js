@@ -309,6 +309,7 @@ const CSS = `
   .hero img{width:164px;background:linear-gradient(145deg,#fff,#d8dee9);border-radius:28px;padding:9px;transform:rotateX(10deg) rotateY(-12deg);transform-style:preserve-3d;box-shadow:18px 26px 48px rgba(0,0,0,.78),-3px -3px 0 rgba(255,255,255,.8) inset,6px 7px 0 rgba(255,212,0,.92),0 0 58px rgba(255,212,0,.28);animation:bearfloat 4.5s ease-in-out infinite}
   @keyframes bearfloat{0%,100%{transform:rotateX(10deg) rotateY(-12deg) translateY(0)}50%{transform:rotateX(6deg) rotateY(9deg) translateY(-10px)}}
   .hero h2:after{margin:12px auto 0}
+  .hero .motto{display:inline-block;margin:14px auto 2px;padding:10px 18px;border:2px solid var(--yellow);border-radius:999px;background:rgba(0,0,0,.78);color:var(--yellow);font-size:clamp(15px,4.4vw,24px);font-weight:950;letter-spacing:1.5px;text-transform:uppercase;box-shadow:0 6px 0 rgba(0,0,0,.8),0 16px 34px rgba(0,0,0,.65),0 0 28px rgba(255,212,0,.28)}
   .hero p{color:var(--muted);letter-spacing:2.5px;text-transform:uppercase;font-size:12px;font-weight:900;text-shadow:0 0 16px rgba(255,212,0,.25)}
   .login-card{max-width:460px;margin:0 auto 18px}
   .login-card .btn{width:100%;margin-top:10px}
@@ -539,7 +540,7 @@ app.get('/', requireLogin, (req, res) => {
 
 app.get('/login', (req, res) => {
   if (req.session.userId) return res.redirect('/');
-  res.send(page('Log in', `<div class="hero"><img src="/public/bears-logo.png" alt="Smiths Falls Bears logo"><h2>Bears Portal</h2><p>Clips &middot; Plans &middot; Development</p></div>
+  res.send(page('Log in', `<div class="hero"><img src="/public/bears-logo.png" alt="Smiths Falls Bears logo"><h2>Bears Portal</h2><p>Clips &middot; Plans &middot; Development</p><div class="motto">Be Un-Bearable To Play Against</div></div>
     ${req.query.err ? '<p class="error">Wrong username or password.</p>' : ''}
     <form method="post" action="/login" class="card login-card">
       <label>Username</label><input type="text" name="username" autocomplete="username" required>
