@@ -232,18 +232,12 @@ const CSS = `
     radial-gradient(700px 500px at 50% 115%,rgba(255,180,0,.10),transparent 60%),
     repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 14px),
     linear-gradient(180deg,#14151a,#070708 46%,#0d0e12);background-attachment:fixed}
-  /* Home / login arena backdrop: CSS + inline SVG only, darkened for readability */
-  body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:
-    linear-gradient(180deg,rgba(3,4,7,.72),rgba(3,4,7,.38) 34%,rgba(3,4,7,.82) 78%,#050607),
-    radial-gradient(900px 420px at 50% -8%,rgba(255,244,190,.34),transparent 62%),
-    radial-gradient(760px 520px at 12% 8%,rgba(255,212,0,.20),transparent 60%),
-    radial-gradient(760px 520px at 88% 8%,rgba(255,212,0,.20),transparent 60%),
-    repeating-radial-gradient(circle at 50% -18%,rgba(255,255,255,.10) 0 2px,transparent 3px 46px),
-    linear-gradient(180deg,#20242f,#0a0b0f 52%,#050607)}
-  body:has(.hero)::after,body:has(.player-list)::after{content:"";position:fixed;left:50%;bottom:-24vh;z-index:-1;pointer-events:none;width:min(1280px,150vw);aspect-ratio:2.15;transform:translateX(-50%) perspective(720px) rotateX(58deg);transform-origin:50% 100%;opacity:.62;border-radius:90px;background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 465'%3E%3Crect x='18' y='18' width='964' height='429' rx='92' fill='%23dfeaf2' fill-opacity='.20' stroke='%23ffffff' stroke-opacity='.72' stroke-width='7'/%3E%3Cline x1='500' y1='18' x2='500' y2='447' stroke='%23ffd400' stroke-opacity='.92' stroke-width='18'/%3E%3Cline x1='335' y1='18' x2='335' y2='447' stroke='%23ffffff' stroke-opacity='.58' stroke-width='12'/%3E%3Cline x1='665' y1='18' x2='665' y2='447' stroke='%23ffffff' stroke-opacity='.58' stroke-width='12'/%3E%3Ccircle cx='500' cy='232' r='74' fill='none' stroke='%23ffd400' stroke-opacity='.95' stroke-width='8'/%3E%3Ccircle cx='500' cy='232' r='10' fill='%23ffd400'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.72' stroke-width='7'%3E%3Ccircle cx='205' cy='122' r='54'/%3E%3Ccircle cx='205' cy='343' r='54'/%3E%3Ccircle cx='795' cy='122' r='54'/%3E%3Ccircle cx='795' cy='343' r='54'/%3E%3C/g%3E%3Cg fill='%23ffd400'%3E%3Ccircle cx='205' cy='122' r='9'/%3E%3Ccircle cx='205' cy='343' r='9'/%3E%3Ccircle cx='795' cy='122' r='9'/%3E%3Ccircle cx='795' cy='343' r='9'/%3E%3C/g%3E%3Cpath d='M18 185a58 58 0 0 1 0 95zM982 185a58 58 0 0 0 0 95z' fill='%23ffd400' fill-opacity='.30' stroke='%23ffffff' stroke-opacity='.65' stroke-width='6'/%3E%3C/svg%3E") center/100% 100% no-repeat,
-    linear-gradient(180deg,rgba(223,234,242,.20),rgba(223,234,242,.05));
-    box-shadow:0 -30px 90px rgba(190,220,240,.20),0 0 90px rgba(255,212,0,.14);filter:saturate(1.05)}
+  /* Home / login arena backdrop: obvious arena scene, stands, lights, boards, ice */
+  body:has(.hero),body:has(.player-list){background:#050607 url("/public/arena-bg.svg") center top/cover no-repeat fixed}
+  body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 34%,transparent 62%,rgba(0,0,0,.34))}
+  body:has(.hero) header,body:has(.hero) main,body:has(.hero) footer,body:has(.player-list) header,body:has(.player-list) main,body:has(.player-list) footer{position:relative;z-index:1}
+  body:has(.hero) .login-card{background:linear-gradient(180deg,rgba(20,22,28,.88),rgba(10,11,15,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  body:has(.hero) .hero{text-shadow:0 3px 0 #000,0 10px 30px rgba(0,0,0,.9)}
   img,video,iframe{max-width:100%}
   header{position:sticky;top:0;z-index:40;color:#fff;padding:12px 16px;background:linear-gradient(180deg,rgba(42,45,56,.96),rgba(8,8,10,.94) 58%,rgba(0,0,0,.97));backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);border-bottom:3px solid var(--yellow);box-shadow:0 18px 42px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.18),inset 0 -8px 18px rgba(0,0,0,.55)}
   header .inner{max-width:1060px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;perspective:900px}
