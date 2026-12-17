@@ -237,6 +237,7 @@ const CSS = `
   body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 34%,transparent 62%,rgba(0,0,0,.34))}
   body:has(.hero) header,body:has(.hero) main,body:has(.hero) footer,body:has(.player-list) header,body:has(.player-list) main,body:has(.player-list) footer{position:relative;z-index:1}
   body:has(.hero) .login-card{background:linear-gradient(180deg,rgba(20,22,28,.88),rgba(10,11,15,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  body:has(.hero) main>p,body:has(.hero) footer{color:#fff;text-shadow:0 2px 0 #000,0 4px 14px rgba(0,0,0,.95)}
   body:has(.hero) .hero{text-shadow:0 3px 0 #000,0 10px 30px rgba(0,0,0,.9)}
   img,video,iframe{max-width:100%}
   header{position:sticky;top:0;z-index:40;color:#fff;padding:12px 16px;background:linear-gradient(180deg,rgba(42,45,56,.96),rgba(8,8,10,.94) 58%,rgba(0,0,0,.97));backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);border-bottom:3px solid var(--yellow);box-shadow:0 18px 42px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.18),inset 0 -8px 18px rgba(0,0,0,.55)}
