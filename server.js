@@ -611,7 +611,7 @@ app.get('/dashboard', requireLogin, requireCoach, async (req, res) => {
     : req.query.clipedited ? '<p class="ok">Clip updated.</p>' : '';
   const rows = (await Promise.all(players.map(async (p) => {
     const clips = (await db.prepare('SELECT COUNT(*) c FROM clips WHERE player_id = ?').get(p.id)).c;
-    return `<div class="player-row"><a href="/players/${p.id}">${esc(p.display_name)}${p.number ? ' #' + esc(p.number) : ''} <span>&middot; ${clips} clip${clips === 1 ? '' : 's'}</span></a><a class="planlink" href="/players/${p.id}/plan">Plan</a></div>`;
+    return `<div class="player-row"><a href="/players/${p.id}">${esc(p.display_name)}${p.number ? ' #' + esc(p.number) : ''} <span>&middot; ${clips} clip${clips === 1 ? '' : 's'}</span></a><a class="planlink" href="/players/${p.id}/plan">Dev Plan</a></div>`;
   }))).join('');
   res.send(page('Coaches', `<h2>Players (${players.length})</h2>${msg}
     <div class="player-list">${rows}</div>
