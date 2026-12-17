@@ -1,5 +1,9 @@
 // Email notifications for the Bears player portal.
 //
+// HARD DISABLED Dec 16, 2026 at Jason's direction: no clip-added or
+// change emails to coaches or players, regardless of SENDGRID/SMTP env
+// vars. Activity log only. Do not re-enable without Jason's explicit say-so.
+//
 // Two sending methods, in order of preference:
 //   1. SendGrid HTTPS API (preferred on Render, which blocks outbound SMTP).
 //      Set SENDGRID_API_KEY and SENDGRID_FROM on Render. SENDGRID_FROM must
@@ -70,6 +74,8 @@ async function sendViaSendGrid({ to, subject, text }) {
 }
 
 async function sendMail({ to, subject, text }) {
+  console.log('Email disabled, skipping send. Subject:', subject);
+  return false;
   // Prefer SendGrid (HTTPS, not blocked by Render). Returns null if not configured.
   const viaSendGrid = await sendViaSendGrid({ to, subject, text });
   if (viaSendGrid !== null) return viaSendGrid;
@@ -96,6 +102,8 @@ async function sendMail({ to, subject, text }) {
 // Notify the coaches and the affected player about a change.
 // db: the db wrapper from db.js (has .prepare). Never throws.
 async function notifyChange(db, { playerId, playerName, actorName, action, detail }) {
+  console.log('Email notifications disabled, skipping notify for', playerName, action);
+  return false;
   try {
     const coaches = await db.prepare(
       "SELECT email FROM users WHERE role = 'coach' AND email IS NOT NULL AND TRIM(email) != ''"
