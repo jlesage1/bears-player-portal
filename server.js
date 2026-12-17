@@ -226,19 +226,15 @@ const CSS = `
   :root{--yellow:#ffd400;--yellow2:#fff36b;--gold:#b8860b;--ink:#070708;--panel:#14161c;--panel2:#222632;--line:#343a48;--text:#f7f7f2;--muted:#aeb4c2}
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);overflow-wrap:break-word;min-height:100vh;background:
-    radial-gradient(1000px 560px at 88% -12%,rgba(255,212,0,.28),transparent 62%),
-    radial-gradient(820px 620px at -12% 18%,rgba(255,212,0,.12),transparent 58%),
-    radial-gradient(700px 500px at 50% 115%,rgba(255,180,0,.10),transparent 60%),
-    repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 14px),
-    linear-gradient(180deg,#14151a,#070708 46%,#0d0e12);background-attachment:fixed}
-  /* Home / login backdrop: premium photographic dark arena and ice */
-  body:has(.hero),body:has(.player-list){background:#030405 url("/public/arena-premium.webp") center 72%/cover no-repeat fixed}
-  body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.52),rgba(0,0,0,.08) 36%,rgba(0,0,0,.16) 68%,rgba(0,0,0,.62)),radial-gradient(ellipse at 50% 34%,transparent 0 38%,rgba(0,0,0,.34) 86%)}
-  body:has(.hero) header,body:has(.hero) main,body:has(.hero) footer,body:has(.player-list) header,body:has(.player-list) main,body:has(.player-list) footer{position:relative;z-index:1}
-  body:has(.hero) .login-card{background:linear-gradient(180deg,rgba(20,22,28,.88),rgba(10,11,15,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-  body:has(.hero) main>p,body:has(.hero) footer{color:#fff;text-shadow:0 2px 0 #000,0 4px 14px rgba(0,0,0,.95)}
-  body:has(.hero) .hero{text-shadow:0 3px 0 #000,0 10px 30px rgba(0,0,0,.9)}
+  html{background:#030405}
+  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);overflow-wrap:break-word;min-height:100vh;background:#030405 url("/public/arena-premium.webp") center center/cover no-repeat fixed}
+  /* Full-page backdrop: dark arena, golden lights, ice filling the entire screen on every page */
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.22),rgba(0,0,0,.02) 34%,rgba(0,0,0,.04) 68%,rgba(0,0,0,.30)),radial-gradient(ellipse at 50% 42%,transparent 0 46%,rgba(0,0,0,.26) 92%)}
+  body>header,body>main,body>footer{position:relative;z-index:1}
+  header{background:linear-gradient(180deg,rgba(20,22,28,.55),rgba(0,0,0,.62))!important;backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%)}
+  .card,.filters,.login-card{background:linear-gradient(155deg,rgba(255,255,255,.10),transparent 34%),linear-gradient(180deg,rgba(28,32,42,.78),rgba(10,12,17,.84))!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .player-list a{background:linear-gradient(120deg,rgba(255,212,0,.14),transparent 42%),linear-gradient(180deg,rgba(38,43,56,.80),rgba(12,14,19,.86))!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  main>p,footer,.hero{color:#fff;text-shadow:0 2px 0 #000,0 4px 16px rgba(0,0,0,.95)}
   img,video,iframe{max-width:100%}
   header{position:sticky;top:0;z-index:40;color:#fff;padding:12px 16px;background:linear-gradient(180deg,rgba(42,45,56,.96),rgba(8,8,10,.94) 58%,rgba(0,0,0,.97));backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);border-bottom:3px solid var(--yellow);box-shadow:0 18px 42px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.18),inset 0 -8px 18px rgba(0,0,0,.55)}
   header .inner{max-width:1060px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;perspective:900px}
