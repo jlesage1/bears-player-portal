@@ -283,7 +283,7 @@ const CSS = `
   .player-list a:hover{transform:translateY(-6px) rotateX(4deg) rotateY(-2deg) scale(1.012);border-color:rgba(255,212,0,.8);box-shadow:0 28px 52px rgba(0,0,0,.72),0 11px 0 rgba(0,0,0,.55),0 0 30px rgba(255,212,0,.16),inset 0 1px 0 rgba(255,255,255,.32)}
   .player-list a:active{transform:translateY(3px);box-shadow:0 7px 18px rgba(0,0,0,.62),0 1px 0 rgba(0,0,0,.7),inset 0 4px 14px rgba(0,0,0,.5)}
   .player-list a span{color:var(--muted);font-weight:650}
-  .player-row .planlink{display:flex;align-items:center;justify-content:center;min-height:48px;color:#111;border:1px solid rgba(255,255,255,.55);border-radius:18px;padding:12px 17px;text-decoration:none;font-weight:950;font-size:14px;white-space:nowrap;background:linear-gradient(180deg,#fffbd1,var(--yellow2) 24%,var(--yellow) 58%,#b98c00);box-shadow:0 7px 0 #7a5c00,0 17px 32px rgba(0,0,0,.58),inset 0 2px 0 rgba(255,255,255,.9);transition:transform .15s,box-shadow .15s,filter .15s}
+  .player-row .planlink{display:flex;align-items:center;justify-content:center;min-height:48px;color:#ffd400;border:2px solid #ffd400;border-radius:18px;padding:12px 17px;text-decoration:none;font-weight:950;font-size:15px;letter-spacing:.02em;text-shadow:0 2px 8px rgba(0,0,0,.9),0 0 14px rgba(255,212,0,.55);white-space:nowrap;background:linear-gradient(180deg,rgba(45,45,45,.96),rgba(8,8,8,.98) 58%,#000);box-shadow:0 7px 0 #7a5c00,0 17px 32px rgba(0,0,0,.68),0 0 22px rgba(255,212,0,.28),inset 0 2px 0 rgba(255,255,255,.22);transition:transform .15s,box-shadow .15s,filter .15s}
   .player-row .planlink:hover{transform:translateY(-4px);filter:brightness(1.07);box-shadow:0 11px 0 #7a5c00,0 25px 42px rgba(0,0,0,.66),0 0 30px rgba(255,212,0,.3),inset 0 2px 0 rgba(255,255,255,.95)}
   .player-row .planlink:active{transform:translateY(5px);box-shadow:0 1px 0 #7a5c00,0 8px 17px rgba(0,0,0,.6),inset 0 4px 12px rgba(122,92,0,.5)}
   .error{background:linear-gradient(180deg,#3a3100,#211b00);color:#ffe14d;border:1px solid var(--yellow);border-radius:15px;padding:13px 15px;margin:0 0 14px;font-weight:900;box-shadow:0 14px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2)}
@@ -356,30 +356,7 @@ function page(title, body, user) {
     });
   });
 </script>
-<audio id="bearstheme" src="/public/bears-theme.mp3?v=1" loop preload="none"></audio>
-<button id="musicbtn" type="button" aria-label="Toggle portal music" style="position:fixed;right:12px;bottom:12px;z-index:60;width:auto;min-height:48px;padding:11px 17px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:linear-gradient(180deg,#fff36b,#ffd400 55%,#b98c00);color:#111;font-weight:950;box-shadow:0 6px 0 #7a5c00,0 16px 32px rgba(0,0,0,.65),0 0 26px rgba(255,212,0,.28);cursor:pointer">&#9835; Music</button>
-<script>
-  (function () {
-    var audio = document.getElementById('bearstheme');
-    var btn = document.getElementById('musicbtn');
-    var muted = false;
-    try { muted = localStorage.getItem('bears-music-muted') === '1'; } catch (e) {}
-    audio.volume = 0.55;
-    function label() { btn.innerHTML = muted ? '&#9835; Music off' : (audio.paused ? '&#9835; Music' : '&#9835; Music on'); }
-    function start() { if (!muted && audio.paused) { audio.play().then(label).catch(function(){}); } }
-    document.addEventListener('pointerdown', function (e) { if (e.target !== btn) start(); }, { passive: true });
-    document.addEventListener('keydown', start);
-    btn.addEventListener('click', function () {
-      if (muted) { muted = false; try { localStorage.setItem('bears-music-muted','0'); } catch(e){} start(); }
-      else if (!audio.paused) { muted = true; audio.pause(); try { localStorage.setItem('bears-music-muted','1'); } catch(e){} }
-      else { start(); }
-      label();
-    });
-    document.addEventListener('play', function (e) { if (e.target && e.target.tagName === 'VIDEO') { audio.pause(); label(); } }, true);
-    label();
-  })();
-</script>
-<div id="installbar" hidden style="position:fixed;left:12px;right:12px;bottom:76px;background:linear-gradient(180deg,#fff36b,#ffd400 55%,#d9ae00);color:#111;border:1px solid rgba(255,255,255,.65);border-radius:22px;padding:18px;box-shadow:0 8px 0 #7a5c00,0 30px 65px rgba(0,0,0,.78),0 0 42px rgba(255,212,0,.28),inset 0 2px 0 rgba(255,255,255,.9);z-index:50">
+<div id="installbar" hidden style="position:fixed;left:12px;right:12px;bottom:12px;background:linear-gradient(180deg,#fff36b,#ffd400 55%,#d9ae00);color:#111;border:1px solid rgba(255,255,255,.65);border-radius:22px;padding:18px;box-shadow:0 8px 0 #7a5c00,0 30px 65px rgba(0,0,0,.78),0 0 42px rgba(255,212,0,.28),inset 0 2px 0 rgba(255,255,255,.9);z-index:50">
   <strong>Get the Bears Portal app</strong>
   <p id="installtext" style="margin:6px 0 10px">Install it on your home screen for one-tap access.</p>
   <button id="installbtn" class="btn" type="button">Install app</button>
