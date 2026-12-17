@@ -232,9 +232,9 @@ const CSS = `
     radial-gradient(700px 500px at 50% 115%,rgba(255,180,0,.10),transparent 60%),
     repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0 2px,transparent 2px 14px),
     linear-gradient(180deg,#14151a,#070708 46%,#0d0e12);background-attachment:fixed}
-  /* Home / login arena backdrop: obvious arena scene, stands, lights, boards, ice */
-  body:has(.hero),body:has(.player-list){background:#050607 url("/public/arena-bg.svg") center top/cover no-repeat fixed}
-  body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 34%,transparent 62%,rgba(0,0,0,.34))}
+  /* Home / login backdrop: premium photographic dark arena and ice */
+  body:has(.hero),body:has(.player-list){background:#030405 url("/public/arena-premium.webp") center 72%/cover no-repeat fixed}
+  body:has(.hero)::before,body:has(.player-list)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.52),rgba(0,0,0,.08) 36%,rgba(0,0,0,.16) 68%,rgba(0,0,0,.62)),radial-gradient(ellipse at 50% 34%,transparent 0 38%,rgba(0,0,0,.34) 86%)}
   body:has(.hero) header,body:has(.hero) main,body:has(.hero) footer,body:has(.player-list) header,body:has(.player-list) main,body:has(.player-list) footer{position:relative;z-index:1}
   body:has(.hero) .login-card{background:linear-gradient(180deg,rgba(20,22,28,.88),rgba(10,11,15,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
   body:has(.hero) main>p,body:has(.hero) footer{color:#fff;text-shadow:0 2px 0 #000,0 4px 14px rgba(0,0,0,.95)}
@@ -310,7 +310,7 @@ const CSS = `
   .hero img{width:164px;background:linear-gradient(145deg,#fff,#d8dee9);border-radius:28px;padding:9px;transform:rotateX(10deg) rotateY(-12deg);transform-style:preserve-3d;box-shadow:18px 26px 48px rgba(0,0,0,.78),-3px -3px 0 rgba(255,255,255,.8) inset,6px 7px 0 rgba(255,212,0,.92),0 0 58px rgba(255,212,0,.28);animation:bearfloat 4.5s ease-in-out infinite}
   @keyframes bearfloat{0%,100%{transform:rotateX(10deg) rotateY(-12deg) translateY(0)}50%{transform:rotateX(6deg) rotateY(9deg) translateY(-10px)}}
   .hero h2:after{margin:12px auto 0}
-  .hero .motto{display:inline-block;margin:14px auto 2px;padding:10px 18px;border:2px solid var(--yellow);border-radius:999px;background:rgba(0,0,0,.78);color:var(--yellow);font-size:clamp(15px,4.4vw,24px);font-weight:950;letter-spacing:1.5px;text-transform:uppercase;box-shadow:0 6px 0 rgba(0,0,0,.8),0 16px 34px rgba(0,0,0,.65),0 0 28px rgba(255,212,0,.28)}
+  .hero .motto{display:block;max-width:640px;margin:18px auto 4px;padding:13px 8px 11px;border-top:1px solid rgba(255,212,0,.72);border-bottom:1px solid rgba(255,212,0,.72);background:linear-gradient(90deg,transparent,rgba(0,0,0,.42) 18%,rgba(0,0,0,.42) 82%,transparent);color:#fff;font-size:clamp(16px,4.6vw,27px);font-weight:850;letter-spacing:.16em;line-height:1.35;text-transform:uppercase;text-shadow:0 2px 18px rgba(0,0,0,.95),0 0 24px rgba(255,212,0,.20)}
   .hero p{color:var(--muted);letter-spacing:2.5px;text-transform:uppercase;font-size:12px;font-weight:900;text-shadow:0 0 16px rgba(255,212,0,.25)}
   .login-card{max-width:460px;margin:0 auto 18px}
   .login-card .btn{width:100%;margin-top:10px}
