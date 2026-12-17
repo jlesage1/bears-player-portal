@@ -227,7 +227,7 @@ const CSS = `
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
   html{background:#030405}
-  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);overflow-wrap:break-word;min-height:100vh;background:#030405 url("/public/arena-premium.webp") center center/cover no-repeat fixed}
+  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);overflow-wrap:break-word;min-height:100vh;background:#030405 url("/public/arena-premium.webp?v=balanced2") center 42%/cover no-repeat fixed}
   /* Full-page backdrop: dark arena, golden lights, ice filling the entire screen on every page */
   body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.22),rgba(0,0,0,.02) 34%,rgba(0,0,0,.04) 68%,rgba(0,0,0,.30)),radial-gradient(ellipse at 50% 42%,transparent 0 46%,rgba(0,0,0,.26) 92%)}
   body>header,body>main,body>footer{position:relative;z-index:1}
@@ -306,7 +306,10 @@ const CSS = `
   .hero img{width:164px;background:linear-gradient(145deg,#fff,#d8dee9);border-radius:28px;padding:9px;transform:rotateX(10deg) rotateY(-12deg);transform-style:preserve-3d;box-shadow:18px 26px 48px rgba(0,0,0,.78),-3px -3px 0 rgba(255,255,255,.8) inset,6px 7px 0 rgba(255,212,0,.92),0 0 58px rgba(255,212,0,.28);animation:bearfloat 4.5s ease-in-out infinite}
   @keyframes bearfloat{0%,100%{transform:rotateX(10deg) rotateY(-12deg) translateY(0)}50%{transform:rotateX(6deg) rotateY(9deg) translateY(-10px)}}
   .hero h2:after{margin:12px auto 0}
-  .hero .motto{display:block;max-width:640px;margin:18px auto 4px;padding:13px 8px 11px;border-top:1px solid rgba(255,212,0,.72);border-bottom:1px solid rgba(255,212,0,.72);background:linear-gradient(90deg,transparent,rgba(0,0,0,.42) 18%,rgba(0,0,0,.42) 82%,transparent);color:#fff;font-size:clamp(16px,4.6vw,27px);font-weight:850;letter-spacing:.16em;line-height:1.35;text-transform:uppercase;text-shadow:0 2px 18px rgba(0,0,0,.95),0 0 24px rgba(255,212,0,.20)}
+  .hero .motto{position:relative;isolation:isolate;display:block;max-width:680px;margin:24px auto 10px;padding:22px 10px 20px;border-top:2px solid rgba(255,227,107,.95);border-bottom:2px solid rgba(255,227,107,.95);background:radial-gradient(ellipse 78% 135% at 50% 50%,rgba(255,226,110,.48),rgba(255,190,0,.24) 42%,transparent 74%),linear-gradient(90deg,transparent,rgba(0,0,0,.58) 14%,rgba(0,0,0,.58) 86%,transparent);box-shadow:0 0 64px rgba(255,190,0,.52),inset 0 0 42px rgba(255,212,0,.24);font-size:clamp(18px,5.2vw,31px);font-weight:1000;letter-spacing:.13em;line-height:1.32;text-transform:uppercase;transform:perspective(700px) rotateX(7deg)}
+  .hero .motto::before{content:"";position:absolute;z-index:-1;left:50%;top:-118px;width:150%;height:190px;transform:translateX(-50%);background:conic-gradient(from 180deg at 50% 0%,transparent 0deg,rgba(255,224,120,.20) 18deg,rgba(255,244,190,.42) 30deg,rgba(255,224,120,.20) 42deg,transparent 60deg);filter:blur(7px);pointer-events:none}
+  .hero .motto::after{content:"";position:absolute;z-index:-1;left:8%;right:8%;bottom:-16px;height:28px;border-radius:50%;background:radial-gradient(ellipse,rgba(255,214,64,.55),rgba(255,170,0,.18) 48%,transparent 72%);filter:blur(7px);pointer-events:none}
+  .hero .motto span{color:#ffe14d;text-shadow:0 1px 0 #fff7ae,0 2px 0 #e8b400,0 3px 0 #b57f00,0 4px 0 #7a5200,0 5px 0 #4d3200,0 8px 7px rgba(0,0,0,.95),0 0 22px rgba(255,199,0,.85),0 0 44px rgba(255,170,0,.45)}
   .hero p{color:var(--muted);letter-spacing:2.5px;text-transform:uppercase;font-size:12px;font-weight:900;text-shadow:0 0 16px rgba(255,212,0,.25)}
   .login-card{max-width:460px;margin:0 auto 18px}
   .login-card .btn{width:100%;margin-top:10px}
@@ -537,7 +540,7 @@ app.get('/', requireLogin, (req, res) => {
 
 app.get('/login', (req, res) => {
   if (req.session.userId) return res.redirect('/');
-  res.send(page('Log in', `<div class="hero"><img src="/public/bears-logo.png" alt="Smiths Falls Bears logo"><h2>Bears Portal</h2><p>Clips &middot; Plans &middot; Development</p><div class="motto">Be Un-Bearable To Play Against</div></div>
+  res.send(page('Log in', `<div class="hero"><img src="/public/bears-logo.png" alt="Smiths Falls Bears logo"><h2>Bears Portal</h2><p>Clips &middot; Plans &middot; Development</p><div class="motto"><span>Be Un-Bearable To Play Against</span></div></div>
     ${req.query.err ? '<p class="error">Wrong username or password.</p>' : ''}
     <form method="post" action="/login" class="card login-card">
       <label>Username</label><input type="text" name="username" autocomplete="username" required>
